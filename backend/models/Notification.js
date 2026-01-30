@@ -19,7 +19,9 @@ const notificationSchema = new mongoose.Schema({
       'verification_success',
       'verification_failed',
       'system_announcement',
-      'account_update'
+      'account_update',
+      'access_request',
+      'download_request'
     ],
     required: true
   },
@@ -35,7 +37,13 @@ const notificationSchema = new mongoose.Schema({
     // Additional data related to the notification
     certificateId: String,
     certificateTitle: String,
-    actionUrl: String
+    actionUrl: String,
+    // Access request related
+    requesterName: String,
+    requesterEmail: String,
+    requesterOrganization: String,
+    message: String,
+    requestType: String
   },
   read: {
     type: Boolean,

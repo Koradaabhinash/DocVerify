@@ -25,6 +25,10 @@ const auditLogSchema = new mongoose.Schema({
       'certificate_verify',
       'certificate_download',
       
+      // Access request actions
+      'access_requested',
+      'download_requested',
+      
       // Admin actions
       'admin_user_create',
       'admin_user_update',

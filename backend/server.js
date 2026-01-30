@@ -55,7 +55,7 @@ const Notification = require('./models/Notification');
 const AuditLog = require('./models/AuditLog');
 const Template = require('./models/Template');
 const { extractDocumentData, validateIntegrity } = require('./services/documentExtractor');
-const { generateOTP, sendOTPEmail } = require('./services/emailService');
+const { generateOTP, sendOTPEmail, sendAccessRequestEmail, sendRequestConfirmationEmail, sendRequestApprovalEmail } = require('./services/emailService');
 const { uploadBase64ToCloudinary, uploadFileToCloudinary, isCloudinaryConfigured, deleteFromCloudinary } = require('./services/cloudinaryService');
 const blockchainService = require('./services/blockchainService');
 const cacheService = require('./services/cacheService');
@@ -1432,8 +1432,59 @@ app.post('/api/verify', cacheService.rateLimitMiddleware('verify', 100, 60), asy
     certificate.verificationCount += 1;
     certificate.lastVerifiedAt = new Date();
 
+    // Helper to filter out internal Mongoose/MongoDB properties
+    // But keep fields with null values (they indicate the field exists but wasn't detected)
+    // Note: typeof null === 'object' in JavaScript!
+    const filterInternalFields = (obj) => {
+      if (!obj || typeof obj !== 'object') return obj;
+      const filtered = {};
+      const internalKeys = ['$__', '$isNew', '$parent', '$', 'doc', '_doc', '__v', '_id', '$__parent', '$op', '$locals', 'ownerDocument', 'isNew', '$init', 'activePaths', 'op', 'validating', 'cachedRequired', 'backup', 'confidenceScore', 'integrityHash'];
+      for (const [key, value] of Object.entries(obj)) {
+        // Skip internal fields (start with $ or _) and known internal keys
+        if (key.startsWith('$') || key.startsWith('_') || internalKeys.includes(key)) continue;
+        // Skip if value is a function
+        if (typeof value === 'function') continue;
+        // Skip if value is a non-null object with internal mongoose properties
+        if (value !== null && typeof value === 'object' && (value.$__ || value._doc)) continue;
+        // Keep the field even if value is null (indicates field exists but wasn't detected)
+        filtered[key] = value;
+      }
+      return filtered;
+    };
+
     // PARTIAL ACCESS - Basic verification (no access key required)
     // Returns primary details suitable for quick verification / blockchain lookup
+    // Apply field visibility - only show public fields
+    const publicFields = certificate.fieldVisibility?.publicFields || ['documentType', 'holderName', 'issuingAuthority', 'issueDate', 'status', 'name', 'documentNumber'];
+    
+    // Convert the entire certificate to a plain JS object first for reliable field access
+    const certObj = certificate.toObject();
+    
+    // Get fields from both sources
+    const rawPrimaryFields = certObj.primaryDetails?.fields || {};
+    const rawSummaryFields = certObj.verificationSummary || {};
+    
+    // Filter internal fields from both
+    const primaryFieldsClean = filterInternalFields(rawPrimaryFields);
+    const summaryFieldsClean = filterInternalFields(rawSummaryFields);
+    
+    // Merge both sources - primaryDetails.fields takes precedence over verificationSummary
+    const allFields = { ...summaryFieldsClean, ...primaryFieldsClean };
+    
+    // Filter to only public fields for partial access
+    const filteredFields = {};
+    publicFields.forEach(field => {
+      if (allFields[field] !== undefined) {
+        filteredFields[field] = allFields[field];
+      }
+    });
+    
+    // Get holder name from multiple sources
+    const holderName = allFields.name || allFields.holderName || summaryFieldsClean?.holderName;
+    
+    // Get issuing authority from multiple sources  
+    const issuingAuthority = allFields.issuingAuthority || summaryFieldsClean?.issuingAuthority;
+    
     const response = {
       success: true,
       status: 'valid',
@@ -1443,21 +1494,34 @@ app.post('/api/verify', cacheService.rateLimitMiddleware('verify', 100, 60), asy
         title: certificate.title,
         documentHash: certificate.documentHash,
         createdAt: certificate.createdAt,
+        status: certificate.status,
         // Primary details for quick read
-        verificationSummary: certificate.verificationSummary,
+        verificationSummary: {
+          holderName,
+          issuingAuthority,
+          documentType: certificate.primaryDetails?.documentType || summaryFieldsClean?.documentType,
+          ...summaryFieldsClean
+        },
         primaryDetails: {
           documentType: certificate.primaryDetails?.documentType,
           confidenceScore: certificate.primaryDetails?.confidenceScore,
           integrityHash: certificate.primaryDetails?.hash,
-          // Limited fields for partial access
-          fields: {
-            holderName: certificate.primaryDetails?.fields?.name || certificate.verificationSummary?.holderName,
-            documentNumber: certificate.primaryDetails?.fields?.documentNumber || certificate.verificationSummary?.documentNumber,
-            issuingAuthority: certificate.primaryDetails?.fields?.issuingAuthority || certificate.verificationSummary?.issuingAuthority,
+          // Limited fields for partial access based on field visibility
+          fields: Object.keys(filteredFields).length > 0 ? filteredFields : {
+            holderName,
+            documentNumber: allFields.documentNumber || summaryFieldsClean?.documentNumber,
+            issuingAuthority,
           },
+        },
+        // Also include fields at top level for frontend compatibility
+        fields: Object.keys(filteredFields).length > 0 ? filteredFields : {
+          holderName,
+          documentNumber: allFields.documentNumber || summaryFieldsClean?.documentNumber,
+          issuingAuthority,
         },
         extractionStatus: certificate.extractionStatus,
         verificationCount: certificate.verificationCount,
+        hasMoreFields: Object.keys(allFields).length > Object.keys(filteredFields).length,
       },
     };
 
@@ -1469,9 +1533,21 @@ app.post('/api/verify', cacheService.rateLimitMiddleware('verify', 100, 60), asy
       response.accessLevel = 'full';
       response.data.qrCode = certificate.qrCode;
       response.data.fullAccess = true;
+      response.data.hasMoreFields = false; // Full access means no more hidden fields
       
-      // Include complete primary details
-      response.data.primaryDetails = certificate.primaryDetails;
+      // Include complete primary details with clean fields (allFields already filtered)
+      response.data.primaryDetails = {
+        documentType: certificate.primaryDetails?.documentType,
+        confidenceScore: certificate.primaryDetails?.confidenceScore,
+        integrityHash: certificate.primaryDetails?.hash,
+        fields: allFields
+      };
+      
+      // Include ALL fields at top level for full access (already filtered)
+      response.data.fields = allFields;
+      
+      // Include complete verification summary (already filtered as summaryFieldsClean)
+      response.data.verificationSummary = summaryFieldsClean;
       
       // Include full details from database
       response.data.fullDetails = {
@@ -1656,6 +1732,189 @@ app.get('/api/verify/quick/:id', async (req, res) => {
       },
     });
   } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// POST /api/verify/request-access/:id - Request full access from document owner
+app.post('/api/verify/request-access/:id', cacheService.rateLimitMiddleware('request-access', 10, 60), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { requesterName, requesterEmail, requesterOrganization, message, requestType } = req.body;
+
+    if (!requesterEmail || !requesterName) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Requester name and email are required' 
+      });
+    }
+
+    // Find the certificate
+    const certificate = await Certificate.findOne({ certificateId: id });
+    if (!certificate) {
+      return res.status(404).json({ success: false, message: 'Certificate not found' });
+    }
+
+    // Get the document owner
+    const owner = await User.findById(certificate.issuedBy);
+    if (!owner) {
+      return res.status(404).json({ success: false, message: 'Document owner not found' });
+    }
+
+    // Determine request type label
+    const isDownloadRequest = requestType === 'document_download';
+    const requestTypeLabel = isDownloadRequest ? 'Document Download' : 'Full Access';
+    const notificationType = isDownloadRequest ? 'download_request' : 'access_request';
+
+    // Create notification for the owner
+    await createNotification(
+      owner._id,
+      notificationType,
+      `${requestTypeLabel} Request for Your Document`,
+      `${requesterName} (${requesterEmail})${requesterOrganization ? ' from ' + requesterOrganization : ''} is requesting ${isDownloadRequest ? 'to download' : 'full access to'} your document "${certificate.title}". ${message ? 'Message: ' + message : ''}`,
+      {
+        certificateId: certificate.certificateId,
+        certificateTitle: certificate.title,
+        requesterName,
+        requesterEmail,
+        requesterOrganization,
+        message,
+        requestType: requestType || 'protected_fields'
+      }
+    );
+
+    // Send email to owner
+    if (owner.email) {
+      try {
+        await sendAccessRequestEmail(owner.email, {
+          ownerName: owner.name,
+          documentTitle: certificate.title,
+          requesterName,
+          requesterEmail,
+          requesterOrganization,
+          message,
+          certificateId: certificate.certificateId,
+          requestType: requestType || 'protected_fields'
+        });
+      } catch (emailError) {
+        console.error('Failed to send access request email:', emailError.message);
+        // Don't fail the request if email fails
+      }
+    }
+
+    // Send confirmation email to requester
+    try {
+      await sendRequestConfirmationEmail(requesterEmail, {
+        requesterName,
+        documentTitle: certificate.title,
+        certificateId: certificate.certificateId,
+        requestType: requestType || 'protected_fields'
+      });
+    } catch (emailError) {
+      console.error('Failed to send request confirmation email:', emailError.message);
+      // Don't fail the request if email fails
+    }
+
+    // Log the access request
+    await AuditLog.create({
+      user: null,
+      action: isDownloadRequest ? 'download_requested' : 'access_requested',
+      resourceType: 'certificate',
+      resourceId: certificate._id,
+      details: {
+        certificateId: certificate.certificateId,
+        requesterName,
+        requesterEmail,
+        requesterOrganization,
+        message,
+        requestType: requestType || 'protected_fields'
+      },
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent')
+    });
+
+    res.json({ 
+      success: true, 
+      message: `${requestTypeLabel} request sent to the document owner. They will contact you at ${requesterEmail} if approved.` 
+    });
+  } catch (error) {
+    console.error('Request access error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// POST /api/certificates/:id/approve-request - Owner approves access request and sends download/access to requester
+app.post('/api/certificates/:id/approve-request', authenticateToken, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { requesterEmail, requesterName, requestType, message, includeAccessKey, includeDownloadLink } = req.body;
+
+    if (!requesterEmail) {
+      return res.status(400).json({ success: false, message: 'Requester email is required' });
+    }
+
+    // Find the certificate
+    const certificate = await Certificate.findOne({ 
+      $or: [{ certificateId: id }, { _id: id }]
+    });
+    
+    if (!certificate) {
+      return res.status(404).json({ success: false, message: 'Certificate not found' });
+    }
+
+    // Verify the user is the owner or admin
+    if (certificate.issuedBy.toString() !== req.user.userId && req.user.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'You are not authorized to approve requests for this document' });
+    }
+
+    // Prepare approval data
+    const approvalData = {
+      requesterName: requesterName || 'User',
+      documentTitle: certificate.title,
+      certificateId: certificate.certificateId,
+      requestType: requestType || 'protected_fields',
+      ownerName: req.user.name,
+      message
+    };
+
+    // Include access key if requested
+    if (includeAccessKey && certificate.accessKey) {
+      approvalData.accessKey = certificate.accessKey;
+    }
+
+    // Include download link if requested
+    if (includeDownloadLink) {
+      const baseUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+      approvalData.downloadUrl = `${baseUrl}/verify/${certificate.certificateId}?key=${certificate.accessKey}`;
+    }
+
+    // Send approval email to requester
+    await sendRequestApprovalEmail(requesterEmail, approvalData);
+
+    // Create notification for audit
+    await AuditLog.create({
+      user: req.user.userId,
+      action: 'access_requested', // Using existing enum, could add 'access_approved' later
+      resourceType: 'certificate',
+      resourceId: certificate._id,
+      details: {
+        certificateId: certificate.certificateId,
+        action: 'approved',
+        requesterEmail,
+        requestType,
+        includeAccessKey,
+        includeDownloadLink
+      },
+      ipAddress: req.ip,
+      userAgent: req.get('user-agent')
+    });
+
+    res.json({ 
+      success: true, 
+      message: `Approval email sent to ${requesterEmail}` 
+    });
+  } catch (error) {
+    console.error('Approve request error:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 });
@@ -2697,17 +2956,97 @@ app.get('/api/certificates/:id/field-visibility', authenticateToken, async (req,
       return res.status(403).json({ success: false, message: 'Access denied' });
     }
     
-    // Get available fields from the certificate
-    const allFields = [
-      ...Object.keys(certificate.primaryDetails?.fields || {}),
-      ...Object.keys(certificate.verificationSummary || {})
-    ];
+    // Helper to filter out internal Mongoose/MongoDB properties
+    const filterInternalFieldNames = (fields) => {
+      const internalKeys = ['$__', '$isNew', '$parent', '$', 'doc', '_doc', '__v', '_id', '$__parent', '$op', '$locals', 'ownerDocument', 'isNew', '$init', 'activePaths', 'op', 'validating', 'cachedRequired', 'backup'];
+      return fields.filter(field => {
+        // Skip fields starting with $ or _
+        if (field.startsWith('$') || field.startsWith('_')) return false;
+        // Skip known internal keys
+        if (internalKeys.includes(field)) return false;
+        return true;
+      });
+    };
+    
+    // Get available fields from the certificate (converted to plain object first)
+    const primaryFields = certificate.primaryDetails?.fields;
+    const summaryFields = certificate.verificationSummary;
+    
+    const primaryKeys = primaryFields ? Object.keys(primaryFields.toObject ? primaryFields.toObject() : primaryFields) : [];
+    const summaryKeys = summaryFields ? Object.keys(summaryFields.toObject ? summaryFields.toObject() : summaryFields) : [];
+    
+    // Filter out internal fields
+    const allFields = filterInternalFieldNames([...new Set([...primaryKeys, ...summaryKeys])]);
     
     res.json({
       success: true,
       data: {
         fieldVisibility: certificate.fieldVisibility,
-        availableFields: [...new Set(allFields)]
+        availableFields: allFields
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// PUT /api/certificates/:id/update-fields - Update extracted fields (owner or admin)
+app.put('/api/certificates/:id/update-fields', authenticateToken, async (req, res) => {
+  try {
+    const { fields, title, verificationSummary } = req.body;
+    
+    const certificate = await Certificate.findOne({ certificateId: req.params.id });
+    if (!certificate) {
+      return res.status(404).json({ success: false, message: 'Certificate not found' });
+    }
+    
+    // Check ownership or admin
+    if (certificate.issuedBy?.toString() !== req.user.id && req.user.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Access denied' });
+    }
+    
+    // Update title if provided
+    if (title) {
+      certificate.title = title;
+    }
+    
+    // Update primary details fields
+    if (fields && typeof fields === 'object') {
+      certificate.primaryDetails = certificate.primaryDetails || { fields: {} };
+      certificate.primaryDetails.fields = {
+        ...certificate.primaryDetails.fields,
+        ...fields
+      };
+    }
+    
+    // Update verification summary
+    if (verificationSummary && typeof verificationSummary === 'object') {
+      certificate.verificationSummary = {
+        ...certificate.verificationSummary,
+        ...verificationSummary
+      };
+    }
+    
+    await certificate.save();
+    
+    // Log the action
+    await logAudit(req, 'certificate_fields_updated', {
+      targetType: 'certificate',
+      targetId: certificate.certificateId,
+      targetDetails: {
+        title: certificate.title,
+        fieldsUpdated: Object.keys(fields || {})
+      }
+    });
+    
+    res.json({
+      success: true,
+      message: 'Certificate fields updated successfully',
+      data: {
+        certificateId: certificate.certificateId,
+        title: certificate.title,
+        primaryDetails: certificate.primaryDetails,
+        verificationSummary: certificate.verificationSummary
       }
     });
   } catch (error) {

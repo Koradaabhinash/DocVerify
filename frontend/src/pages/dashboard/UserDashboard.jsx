@@ -82,8 +82,7 @@ const UserDashboard = () => {
 
   const menuItems = [
     { name: 'Dashboard', icon: HiHome, path: '/dashboard' },
-    { name: 'WYSIWYG Editor', icon: HiPencilAlt, path: '/dashboard/create' },
-    { name: 'Issue Document', icon: HiDocumentAdd, path: '/dashboard/issue' },
+    { name: 'Canvas Editor', icon: HiPencilAlt, path: '/dashboard/create' },
     { name: 'Bulk Issue', icon: HiCollection, path: '/dashboard/bulk-issue' },
     { name: 'Upload Document', icon: HiUpload, path: '/dashboard/upload' },
     { name: 'My Documents', icon: HiDocumentText, path: '/dashboard/certificates' },

@@ -4,7 +4,7 @@
  */
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useDropzone } from 'react-dropzone';
 import { Html5Qrcode } from 'html5-qrcode';
 import {
@@ -24,7 +24,10 @@ import {
   HiUpload,
   HiPhotograph,
   HiSwitchHorizontal,
-  HiKey
+  HiKey,
+  HiMail,
+  HiLockOpen,
+  HiDownload
 } from 'react-icons/hi';
 import api from '../services/api';
 import Logo from '../components/Logo';
@@ -41,6 +44,19 @@ const VerifyPage = () => {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [isScanning, setIsScanning] = useState(false);
+  
+  // Request access modal state
+  const [showRequestModal, setShowRequestModal] = useState(false);
+  const [requestType, setRequestType] = useState('protected_fields'); // 'protected_fields' or 'document_download'
+  const [requestForm, setRequestForm] = useState({
+    requesterName: '',
+    requesterEmail: '',
+    requesterOrganization: '',
+    message: ''
+  });
+  const [requestLoading, setRequestLoading] = useState(false);
+  const [requestSuccess, setRequestSuccess] = useState(false);
+  const [requestError, setRequestError] = useState(null);
 
   // Refs for QR scanner
   const html5QrCodeRef = useRef(null);
@@ -89,7 +105,9 @@ const VerifyPage = () => {
         setResult({
           isValid: true,
           certificate: response.data,
-          blockchainVerified: response.blockchainVerified
+          blockchainVerified: response.blockchainVerified,
+          accessLevel: response.accessLevel,
+          fullAccess: response.data?.fullAccess || false
         });
       } else {
         setError(response.message || 'Document not found or invalid');
@@ -108,6 +126,63 @@ const VerifyPage = () => {
     setError(null);
     setVerificationMode('manual');
     stopScanning();
+  };
+
+  // Request full access from document owner
+  const handleRequestAccess = async (e) => {
+    e.preventDefault();
+    
+    if (!requestForm.requesterName.trim() || !requestForm.requesterEmail.trim()) {
+      setRequestError('Name and email are required');
+      return;
+    }
+
+    setRequestLoading(true);
+    setRequestError(null);
+
+    try {
+      const response = await api.requestFullAccess(result.certificate.certificateId, {
+        ...requestForm,
+        requestType // 'protected_fields' or 'document_download'
+      });
+      
+      if (response.success) {
+        setRequestSuccess(true);
+        setTimeout(() => {
+          setShowRequestModal(false);
+          setRequestSuccess(false);
+          setRequestForm({ requesterName: '', requesterEmail: '', requesterOrganization: '', message: '' });
+          setRequestType('protected_fields');
+        }, 3000);
+      } else {
+        setRequestError(response.message || 'Failed to send request');
+      }
+    } catch (err) {
+      setRequestError(err.message || 'Failed to send request');
+    } finally {
+      setRequestLoading(false);
+    }
+  };
+
+  const getRequestTypeInfo = () => {
+    if (requestType === 'document_download') {
+      return {
+        icon: HiDownload,
+        title: 'Request Document Download',
+        subtitle: 'Ask the owner for the original document file',
+        iconBg: 'bg-accent-600/20',
+        iconColor: 'text-accent-400',
+        placeholder: 'Why do you need to download this document?'
+      };
+    }
+    return {
+      icon: HiLockOpen,
+      title: 'Request Full Access',
+      subtitle: 'Get access to protected fields and details',
+      iconBg: 'bg-primary-600/20',
+      iconColor: 'text-primary-400',
+      placeholder: 'Why do you need access to the protected information?'
+    };
   };
 
   // QR Code Scanning Functions
@@ -558,6 +633,10 @@ const VerifyPage = () => {
                       <p className="text-gray-500 text-sm">Issued To</p>
                       <p className="text-white">
                         {result.certificate.verificationSummary?.holderName || 
+                         result.certificate.primaryDetails?.fields?.holderName ||
+                         result.certificate.primaryDetails?.fields?.name ||
+                         result.certificate.fields?.holderName ||
+                         result.certificate.fields?.name ||
                          result.certificate.recipientName || 
                          result.certificate.recipientEmail || 'N/A'}
                       </p>
@@ -591,7 +670,9 @@ const VerifyPage = () => {
                     <div>
                       <p className="text-gray-500 text-sm">Issuing Authority</p>
                       <p className="text-white">
-                        {result.certificate.verificationSummary?.issuingAuthority || 'N/A'}
+                        {result.certificate.verificationSummary?.issuingAuthority || 
+                         result.certificate.primaryDetails?.fields?.issuingAuthority ||
+                         result.certificate.fields?.issuingAuthority || 'N/A'}
                       </p>
                     </div>
                     <div>
@@ -610,22 +691,36 @@ const VerifyPage = () => {
                 </div>
 
                 {/* Extracted Fields from AI */}
-                {result.certificate.fields && Object.keys(result.certificate.fields).length > 0 && (
-                  <div className="mt-6 pt-6 border-t border-white/10">
-                    <h4 className="text-white font-medium mb-4 flex items-center gap-2">
-                      <HiFingerPrint className="w-4 h-4 text-accent-400" />
-                      Extracted Document Fields
-                    </h4>
-                    <div className="grid md:grid-cols-2 gap-4">
-                      {Object.entries(result.certificate.fields).map(([key, value]) => (
-                        <div key={key} className="bg-white/5 rounded-lg p-3">
-                          <p className="text-gray-500 text-xs capitalize">{key.replace(/([A-Z])/g, ' $1').trim()}</p>
-                          <p className="text-white text-sm">{value || 'N/A'}</p>
-                        </div>
-                      ))}
+                {(() => {
+                  // Get fields from multiple possible sources
+                  const extractedFields = result.certificate.fields || 
+                                          result.certificate.primaryDetails?.fields || {};
+                  // Filter out object values (but keep null) - note: typeof null === 'object' in JS!
+                  // Also filter out internal/metadata fields
+                  const skipFields = ['confidenceScore', 'integrityHash'];
+                  const fieldEntries = Object.entries(extractedFields).filter(([key, v]) => 
+                    !skipFields.includes(key) && (v === null || typeof v !== 'object')
+                  );
+                  
+                  return fieldEntries.length > 0 && (
+                    <div className="mt-6 pt-6 border-t border-white/10">
+                      <h4 className="text-white font-medium mb-4 flex items-center gap-2">
+                        <HiFingerPrint className="w-4 h-4 text-accent-400" />
+                        Extracted Document Fields
+                      </h4>
+                      <div className="grid md:grid-cols-2 gap-4">
+                        {fieldEntries.map(([key, value]) => (
+                          <div key={key} className="bg-white/5 rounded-lg p-3">
+                            <p className="text-gray-500 text-xs capitalize">{key.replace(/([A-Z])/g, ' $1').trim()}</p>
+                            <p className={`text-sm ${value && value !== 'Not detected' && value !== 'N/A' ? 'text-white' : 'text-gray-500 italic'}`}>
+                              {value || 'Not detected'}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Verification Summary */}
                 {result.certificate.verificationSummary && (
@@ -636,24 +731,43 @@ const VerifyPage = () => {
                     </h4>
                     <div className="grid md:grid-cols-2 gap-4">
                       {Object.entries(result.certificate.verificationSummary)
-                        .filter(([_, value]) => value && value !== 'Not detected' && value !== 'Not specified')
+                        .filter(([_, value]) => value && value !== 'Not detected' && value !== 'Not specified' && (value === null || typeof value !== 'object'))
                         .map(([key, value]) => (
                           <div key={key} className="bg-white/5 rounded-lg p-3">
                             <p className="text-gray-500 text-xs capitalize">{key.replace(/([A-Z])/g, ' $1').trim()}</p>
-                            <p className="text-white text-sm">{value}</p>
+                            <p className="text-white text-sm">{String(value)}</p>
                           </div>
                         ))}
                     </div>
                   </div>
                 )}
 
-                {/* Note about hidden fields */}
-                {result.certificate.hasMoreFields && (
-                  <div className="mt-4 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-lg">
-                    <p className="text-yellow-400 text-sm flex items-center gap-2">
-                      <HiKey className="w-4 h-4" />
-                      Some fields are protected. Enter the access key for full details.
+                {/* Full Access Indicator */}
+                {result.fullAccess && (
+                  <div className="mt-4 p-4 bg-green-500/10 border border-green-500/20 rounded-lg">
+                    <p className="text-green-400 text-sm flex items-center gap-2">
+                      <HiShieldCheck className="w-4 h-4" />
+                      Full Access Granted - All document fields are visible
                     </p>
+                  </div>
+                )}
+
+                {/* Note about hidden fields - only show if NOT full access and hasMoreFields */}
+                {!result.fullAccess && result.certificate.hasMoreFields && (
+                  <div className="mt-4 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-lg">
+                    <div className="flex items-center justify-between gap-4">
+                      <p className="text-yellow-400 text-sm flex items-center gap-2">
+                        <HiKey className="w-4 h-4" />
+                        Some fields are protected. Enter the access key for full details.
+                      </p>
+                      <button
+                        onClick={() => setShowRequestModal(true)}
+                        className="flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-500 text-white text-sm font-medium rounded-lg transition-colors whitespace-nowrap"
+                      >
+                        <HiMail className="w-4 h-4" />
+                        Request Full Access
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -666,6 +780,72 @@ const VerifyPage = () => {
                       alt="Document Preview"
                       className="max-w-full rounded-xl border border-white/10"
                     />
+                  </div>
+                )}
+
+                {/* Download button for full access */}
+                {result.fullAccess && result.certificate.fileInfo?.downloadAvailable && (
+                  <div className="mt-6 pt-6 border-t border-white/10">
+                    <a
+                      href={`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/download/${result.certificate.certificateId}?accessKey=${accessKeyInput}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-3 p-4 bg-gradient-to-r from-green-600/20 to-green-500/10 
+                        border border-green-500/30 rounded-xl text-green-400 hover:bg-green-600/30 transition-all group"
+                    >
+                      <div className="w-10 h-10 rounded-lg bg-green-600/20 flex items-center justify-center group-hover:scale-110 transition-transform">
+                        <HiDownload className="w-5 h-5" />
+                      </div>
+                      <div className="text-left">
+                        <p className="font-medium">Download Original Document</p>
+                        <p className="text-green-400/70 text-xs">{result.certificate.fileInfo?.originalFilename}</p>
+                      </div>
+                    </a>
+                  </div>
+                )}
+
+                {/* Request Actions from Owner - only show if NOT full access */}
+                {!result.fullAccess && (
+                  <div className="mt-6 pt-6 border-t border-white/10">
+                    <h4 className="text-white font-medium mb-4 flex items-center gap-2">
+                      <HiMail className="w-4 h-4 text-primary-400" />
+                      Request from Document Owner
+                    </h4>
+                    <div className="grid sm:grid-cols-2 gap-4">
+                      <button
+                        onClick={() => {
+                          setRequestType('protected_fields');
+                          setShowRequestModal(true);
+                        }}
+                        className="flex items-center justify-center gap-3 p-4 bg-gradient-to-r from-yellow-600/20 to-yellow-500/10 
+                          border border-yellow-500/30 rounded-xl text-yellow-400 hover:bg-yellow-600/30 transition-all group"
+                      >
+                        <div className="w-10 h-10 rounded-lg bg-yellow-600/20 flex items-center justify-center group-hover:scale-110 transition-transform">
+                          <HiKey className="w-5 h-5" />
+                        </div>
+                        <div className="text-left">
+                          <p className="font-medium">Request Protected Fields</p>
+                          <p className="text-yellow-400/70 text-xs">Get access to restricted information</p>
+                        </div>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setRequestType('document_download');
+                          setShowRequestModal(true);
+                        }}
+                        className="flex items-center justify-center gap-3 p-4 bg-gradient-to-r from-primary-600/20 to-primary-500/10 
+                          border border-primary-500/30 rounded-xl text-primary-400 hover:bg-primary-600/30 transition-all group"
+                      >
+                        <div className="w-10 h-10 rounded-lg bg-primary-600/20 flex items-center justify-center group-hover:scale-110 transition-transform">
+                          <HiDownload className="w-5 h-5" />
+                        </div>
+                        <div className="text-left">
+                          <p className="font-medium">Request Document Download</p>
+                          <p className="text-primary-400/70 text-xs">Ask owner for the original file</p>
+                        </div>
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -731,6 +911,162 @@ const VerifyPage = () => {
 
       {/* Hidden QR reader for image processing */}
       <div id="qr-reader-hidden" className="hidden" style={{ width: '100px', height: '100px' }}></div>
+
+      {/* Request Full Access Modal */}
+      <AnimatePresence>
+        {showRequestModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+            onClick={() => !requestLoading && setShowRequestModal(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-dark-100 border border-white/10 rounded-2xl p-6 max-w-md w-full shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {(() => {
+                const typeInfo = getRequestTypeInfo();
+                const IconComponent = typeInfo.icon;
+                return requestSuccess ? (
+                  <div className="text-center py-8">
+                    <div className="w-16 h-16 rounded-full bg-green-500/20 flex items-center justify-center mx-auto mb-4">
+                      <HiCheckCircle className="w-10 h-10 text-green-400" />
+                    </div>
+                    <h3 className="text-xl font-semibold text-white mb-2">Request Sent!</h3>
+                    <p className="text-gray-400">
+                      The document owner has been notified via email. They will contact you at <span className="text-white font-medium">{requestForm.requesterEmail}</span> if they approve your request.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-3 mb-6">
+                      <div className={`w-12 h-12 rounded-xl ${typeInfo.iconBg} flex items-center justify-center`}>
+                        <IconComponent className={`w-6 h-6 ${typeInfo.iconColor}`} />
+                      </div>
+                      <div>
+                        <h3 className="text-lg font-semibold text-white">{typeInfo.title}</h3>
+                        <p className="text-gray-400 text-sm">{typeInfo.subtitle}</p>
+                      </div>
+                    </div>
+
+                    {/* Request Type Indicator */}
+                    <div className="mb-4 p-3 bg-dark-200/50 rounded-lg border border-white/5">
+                      <p className="text-gray-400 text-xs mb-1">Request Type</p>
+                      <p className="text-white text-sm font-medium flex items-center gap-2">
+                        {requestType === 'document_download' ? (
+                          <><HiDownload className="w-4 h-4 text-accent-400" /> Document Download Request</>
+                        ) : (
+                          <><HiKey className="w-4 h-4 text-yellow-400" /> Protected Fields Access Request</>
+                        )}
+                      </p>
+                    </div>
+
+                    <form onSubmit={handleRequestAccess} className="space-y-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-300 mb-1">
+                          Your Name <span className="text-red-400">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={requestForm.requesterName}
+                          onChange={(e) => setRequestForm(prev => ({ ...prev, requesterName: e.target.value }))}
+                          placeholder="Enter your full name"
+                          className="w-full bg-dark-200 border border-white/10 rounded-lg py-2.5 px-4
+                            text-white placeholder-gray-500 focus:outline-none focus:border-primary-500 text-sm"
+                          required
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-300 mb-1">
+                          Your Email <span className="text-red-400">*</span>
+                        </label>
+                        <input
+                          type="email"
+                          value={requestForm.requesterEmail}
+                          onChange={(e) => setRequestForm(prev => ({ ...prev, requesterEmail: e.target.value }))}
+                          placeholder="your@email.com"
+                          className="w-full bg-dark-200 border border-white/10 rounded-lg py-2.5 px-4
+                            text-white placeholder-gray-500 focus:outline-none focus:border-primary-500 text-sm"
+                          required
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-300 mb-1">
+                          Organization <span className="text-gray-500">(optional)</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={requestForm.requesterOrganization}
+                          onChange={(e) => setRequestForm(prev => ({ ...prev, requesterOrganization: e.target.value }))}
+                          placeholder="Company or institution name"
+                          className="w-full bg-dark-200 border border-white/10 rounded-lg py-2.5 px-4
+                            text-white placeholder-gray-500 focus:outline-none focus:border-primary-500 text-sm"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-300 mb-1">
+                          Message <span className="text-gray-500">(optional)</span>
+                        </label>
+                        <textarea
+                          value={requestForm.message}
+                          onChange={(e) => setRequestForm(prev => ({ ...prev, message: e.target.value }))}
+                          placeholder={typeInfo.placeholder}
+                          rows={3}
+                          className="w-full bg-dark-200 border border-white/10 rounded-lg py-2.5 px-4
+                            text-white placeholder-gray-500 focus:outline-none focus:border-primary-500 text-sm resize-none"
+                        />
+                      </div>
+
+                    {requestError && (
+                      <div className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-sm">
+                        <HiXCircle className="w-4 h-4 flex-shrink-0" />
+                        <span>{requestError}</span>
+                      </div>
+                    )}
+
+                    <div className="flex gap-3 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowRequestModal(false)}
+                        disabled={requestLoading}
+                        className="flex-1 py-2.5 px-4 bg-white/5 hover:bg-white/10 text-gray-300 font-medium rounded-lg transition-colors"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={requestLoading}
+                        className="flex-1 py-2.5 px-4 bg-primary-600 hover:bg-primary-500 text-white font-medium rounded-lg transition-colors flex items-center justify-center gap-2"
+                      >
+                        {requestLoading ? (
+                          <>
+                            <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                            Sending...
+                          </>
+                        ) : (
+                          <>
+                            <HiMail className="w-4 h-4" />
+                            Send Request
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </form>
+                </>
+              );
+              })()}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

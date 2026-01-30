@@ -115,6 +115,14 @@ export const AuthProvider = ({ children }) => {
     return result;
   };
 
+  // OAuth login handler (for use after OAuth redirect)
+  const loginWithOAuth = useCallback((token, userData) => {
+    api.storeOAuthLogin(token, userData);
+    setIsAuthenticated(true);
+    setUser(userData);
+    setAccounts(api.getStoredAccounts());
+  }, []);
+
   // Logout handler
   const logout = useCallback(() => {
     api.logout();
@@ -196,6 +204,7 @@ export const AuthProvider = ({ children }) => {
     user,
     accounts,
     login,
+    loginWithOAuth,
     logout,
     logoutAll,
     switchAccount,

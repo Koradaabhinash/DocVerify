@@ -81,8 +81,7 @@ const AdminDashboard = () => {
 
   const menuItems = [
     { name: 'Analytics', icon: HiChartBar, path: '/admin' },
-    { name: 'WYSIWYG Editor', icon: HiPencilAlt, path: '/admin/create' },
-    { name: 'Issue Document', icon: HiDocumentAdd, path: '/admin/issue' },
+    { name: 'Canvas Editor', icon: HiPencilAlt, path: '/admin/create' },
     { name: 'Bulk Issuance', icon: HiDocumentDuplicate, path: '/admin/bulk-issue' },
     { name: 'Manage Documents', icon: HiCollection, path: '/admin/manage' },
     { name: 'Users', icon: HiUserGroup, path: '/admin/users' },

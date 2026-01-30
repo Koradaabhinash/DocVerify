@@ -12,9 +12,13 @@ import {
   HiShieldCheck,
   HiDocumentDuplicate,
   HiBan,
-  HiSpeakerphone
+  HiSpeakerphone,
+  HiKey,
+  HiDownload,
+  HiMail
 } from 'react-icons/hi';
 import api from '../services/api';
+import toast from 'react-hot-toast';
 
 const notificationIcons = {
   certificate_created: HiDocumentText,
@@ -26,7 +30,9 @@ const notificationIcons = {
   verification_success: HiCheckCircle,
   verification_failed: HiExclamationCircle,
   system_announcement: HiSpeakerphone,
-  account_update: HiCheckCircle
+  account_update: HiCheckCircle,
+  access_request: HiKey,
+  download_request: HiDownload
 };
 
 const notificationColors = {
@@ -39,7 +45,9 @@ const notificationColors = {
   verification_success: 'text-green-400 bg-green-500/20',
   verification_failed: 'text-red-400 bg-red-500/20',
   system_announcement: 'text-purple-400 bg-purple-500/20',
-  account_update: 'text-gray-400 bg-gray-500/20'
+  account_update: 'text-gray-400 bg-gray-500/20',
+  access_request: 'text-yellow-400 bg-yellow-500/20',
+  download_request: 'text-blue-400 bg-blue-500/20'
 };
 
 const NotificationBell = () => {
@@ -134,6 +142,43 @@ const NotificationBell = () => {
       }
     } catch (error) {
       console.error('Failed to delete notification:', error);
+    }
+  };
+
+  const handleApproveRequest = async (notification, e) => {
+    e.stopPropagation();
+    const { certificateId, requesterEmail, requesterName, requestType } = notification.data || {};
+    
+    if (!certificateId || !requesterEmail) {
+      toast.error('Missing request information');
+      return;
+    }
+
+    try {
+      const isDownloadRequest = requestType === 'document_download';
+      const response = await api.approveAccessRequest(certificateId, {
+        requesterEmail,
+        requesterName,
+        requestType,
+        includeAccessKey: true,
+        includeDownloadLink: isDownloadRequest,
+        message: `Your ${isDownloadRequest ? 'download' : 'access'} request has been approved.`
+      });
+
+      if (response.success) {
+        toast.success(`Approval email sent to ${requesterEmail}`);
+        // Mark the notification as read
+        await api.markNotificationRead(notification._id);
+        setNotifications(notifications.map(n => 
+          n._id === notification._id ? { ...n, read: true } : n
+        ));
+        setUnreadCount(Math.max(0, unreadCount - 1));
+      } else {
+        toast.error(response.message || 'Failed to approve request');
+      }
+    } catch (error) {
+      console.error('Failed to approve request:', error);
+      toast.error('Failed to send approval email');
     }
   };
 
@@ -250,6 +295,16 @@ const NotificationBell = () => {
                           
                           {/* Actions */}
                           <div className="flex items-center gap-2 mt-2">
+                            {/* Approve button for access/download requests */}
+                            {(notification.type === 'access_request' || notification.type === 'download_request') && notification.data?.requesterEmail && (
+                              <button
+                                onClick={(e) => handleApproveRequest(notification, e)}
+                                className="flex items-center gap-1 px-2 py-1 text-xs bg-green-600 hover:bg-green-500 text-white rounded-md transition-colors"
+                              >
+                                <HiMail className="w-3 h-3" />
+                                Approve & Send
+                              </button>
+                            )}
                             {notification.data?.actionUrl && (
                               <Link
                                 to={notification.data.actionUrl}

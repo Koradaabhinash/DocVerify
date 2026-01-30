@@ -175,7 +175,414 @@ const sendOTPEmail = async (email, otp, purpose = 'registration') => {
   }
 };
 
+// Send access request email to document owner
+const sendAccessRequestEmail = async (email, data) => {
+  const transporter = createTransporter();
+  const { ownerName, documentTitle, requesterName, requesterEmail, requesterOrganization, message, certificateId, requestType } = data;
+
+  const isDownloadRequest = requestType === 'document_download';
+  const requestTitle = isDownloadRequest ? 'Document Download Request' : 'Access Request';
+  const requestDescription = isDownloadRequest 
+    ? 'someone has requested to download your document'
+    : 'someone has requested full access to view your document';
+  const requestIcon = isDownloadRequest ? '📥' : '🔓';
+  const requestTypeLabel = isDownloadRequest ? 'Document Download' : 'Protected Fields Access';
+
+  const mailOptions = {
+    from: {
+      name: 'DocVerify',
+      address: process.env.EMAIL_USER,
+    },
+    to: email,
+    subject: `${requestTitle} for "${documentTitle}" - DocVerify`,
+    html: `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>DocVerify - ${requestTitle}</title>
+      </head>
+      <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0a0e1a;">
+        <div style="max-width: 600px; margin: 0 auto; padding: 40px 20px;">
+          <div style="background: linear-gradient(145deg, #111827 0%, #0f172a 50%, #1e1b4b 100%); border-radius: 24px; padding: 0; border: 1px solid rgba(99, 102, 241, 0.2); overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);">
+            
+            <!-- Header -->
+            <div style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 50%, #10b981 100%); padding: 40px 40px 60px 40px; text-align: center;">
+              <div style="margin-bottom: 15px;">
+                <svg width="60" height="60" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="10" y="15" width="50" height="70" rx="5" fill="white" opacity="0.9"/>
+                  <rect x="40" y="20" width="50" height="70" rx="5" fill="white" opacity="0.7"/>
+                  <circle cx="65" cy="55" r="20" fill="none" stroke="#10b981" stroke-width="4"/>
+                  <path d="M58 55 L63 60 L73 50" stroke="#10b981" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+              <h1 style="color: #ffffff; font-size: 32px; margin: 0; font-weight: 700;">DocVerify</h1>
+              <p style="color: rgba(255,255,255,0.85); font-size: 14px; margin: 8px 0 0 0;">Secure Document Verification Platform</p>
+            </div>
+            
+            <!-- Content -->
+            <div style="padding: 40px; margin-top: -30px;">
+              <div style="background: #ffffff; border-radius: 16px; padding: 35px; box-shadow: 0 10px 40px rgba(0,0,0,0.3);">
+                
+                <!-- Icon -->
+                <div style="text-align: center; margin-bottom: 25px;">
+                  <div style="display: inline-block; background: linear-gradient(135deg, ${isDownloadRequest ? '#dbeafe' : '#fef3c7'} 0%, ${isDownloadRequest ? '#bfdbfe' : '#fde68a'} 100%); border-radius: 50%; padding: 15px;">
+                    ${isDownloadRequest ? `
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M12 3V16M12 16L7 11M12 16L17 11M3 21H21" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    ` : `
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M15 7H9C6.79086 7 5 8.79086 5 11V17C5 19.2091 6.79086 21 9 21H15C17.2091 21 19 19.2091 19 17V11C19 8.79086 17.2091 7 15 7Z" stroke="#d97706" stroke-width="2"/>
+                      <path d="M12 14V17M8 7V5C8 3.34315 9.34315 2 11 2H13C14.6569 2 16 3.34315 16 5V7" stroke="#d97706" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                    `}
+                  </div>
+                </div>
+                
+                <h2 style="color: #1e293b; font-size: 22px; margin: 0 0 10px 0; text-align: center; font-weight: 600;">${requestIcon} ${requestTitle}</h2>
+                
+                <p style="color: #64748b; font-size: 15px; margin: 0 0 25px 0; text-align: center; line-height: 1.6;">
+                  Hello ${ownerName || 'there'}, ${requestDescription}.
+                </p>
+
+                <!-- Request Type Badge -->
+                <div style="text-align: center; margin-bottom: 20px;">
+                  <span style="display: inline-block; background: ${isDownloadRequest ? '#dbeafe' : '#fef3c7'}; color: ${isDownloadRequest ? '#1d4ed8' : '#b45309'}; padding: 8px 16px; border-radius: 20px; font-size: 13px; font-weight: 600;">
+                    ${requestTypeLabel}
+                  </span>
+                </div>
+                
+                <!-- Document Details -->
+                <div style="background: #f8fafc; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
+                  <h3 style="color: #1e293b; font-size: 16px; margin: 0 0 15px 0; font-weight: 600;">📄 Document</h3>
+                  <p style="color: #475569; font-size: 14px; margin: 0;">${documentTitle}</p>
+                  <p style="color: #94a3b8; font-size: 12px; margin: 5px 0 0 0;">ID: ${certificateId}</p>
+                </div>
+                
+                <div style="background: #f8fafc; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
+                  <h3 style="color: #1e293b; font-size: 16px; margin: 0 0 15px 0; font-weight: 600;">👤 Requester Information</h3>
+                  <table style="width: 100%; border-collapse: collapse;">
+                    <tr>
+                      <td style="color: #64748b; font-size: 14px; padding: 5px 0;">Name:</td>
+                      <td style="color: #1e293b; font-size: 14px; font-weight: 500; padding: 5px 0;">${requesterName}</td>
+                    </tr>
+                    <tr>
+                      <td style="color: #64748b; font-size: 14px; padding: 5px 0;">Email:</td>
+                      <td style="color: #1e293b; font-size: 14px; font-weight: 500; padding: 5px 0;"><a href="mailto:${requesterEmail}" style="color: #6366f1;">${requesterEmail}</a></td>
+                    </tr>
+                    ${requesterOrganization ? `
+                    <tr>
+                      <td style="color: #64748b; font-size: 14px; padding: 5px 0;">Organization:</td>
+                      <td style="color: #1e293b; font-size: 14px; font-weight: 500; padding: 5px 0;">${requesterOrganization}</td>
+                    </tr>
+                    ` : ''}
+                  </table>
+                </div>
+                
+                ${message ? `
+                <div style="background: #eff6ff; border-radius: 12px; padding: 20px; margin-bottom: 20px; border-left: 4px solid #3b82f6;">
+                  <h3 style="color: #1e40af; font-size: 14px; margin: 0 0 10px 0; font-weight: 600;">💬 Message from requester:</h3>
+                  <p style="color: #1e3a8a; font-size: 14px; margin: 0; font-style: italic;">"${message}"</p>
+                </div>
+                ` : ''}
+                
+                <div style="text-align: center; margin-top: 25px;">
+                  <p style="color: #64748b; font-size: 14px; margin: 0 0 15px 0;">
+                    ${isDownloadRequest ? 'If you\'d like to allow the download, you can:' : 'If you\'d like to grant access, you can:'}
+                  </p>
+                  <ul style="color: #64748b; font-size: 14px; text-align: left; margin: 0 0 20px 0; padding-left: 20px;">
+                    ${isDownloadRequest ? `
+                    <li style="margin-bottom: 8px;">Reply to <a href="mailto:${requesterEmail}" style="color: #6366f1;">${requesterEmail}</a> with the document file attached</li>
+                    <li style="margin-bottom: 8px;">Create a sharing link from your dashboard and send it to them</li>
+                    <li>Share a secure download link with an access key</li>
+                    ` : `
+                    <li style="margin-bottom: 8px;">Reply to <a href="mailto:${requesterEmail}" style="color: #6366f1;">${requesterEmail}</a> with the access key</li>
+                    <li style="margin-bottom: 8px;">Update the document's field visibility settings to make more fields public</li>
+                    <li>Create a time-limited sharing link from your dashboard</li>
+                    `}
+                  </ul>
+                </div>
+                
+                <!-- Action Buttons -->
+                <div style="text-align: center; margin-top: 20px;">
+                  <a href="mailto:${requesterEmail}?subject=Re: ${encodeURIComponent(requestTitle)} for ${encodeURIComponent(documentTitle)}&body=${encodeURIComponent(`Hi ${requesterName},\n\nRegarding your ${requestTypeLabel.toLowerCase()} request for the document "${documentTitle}":\n\n[Your response here]\n\nBest regards`)}" 
+                     style="display: inline-block; background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); color: white; padding: 14px 28px; border-radius: 10px; text-decoration: none; font-weight: 600; font-size: 14px; margin-right: 10px;">
+                    ✉️ Reply to Requester
+                  </a>
+                </div>
+                
+                <div style="height: 1px; background: linear-gradient(90deg, transparent, #e2e8f0, transparent); margin: 25px 0;"></div>
+                
+                <div style="background: #fef2f2; border-radius: 12px; padding: 15px; border-left: 4px solid #ef4444;">
+                  <p style="color: #991b1b; font-size: 13px; margin: 0; display: flex; align-items: flex-start; gap: 8px;">
+                    <span style="font-size: 16px;">⚠️</span>
+                    <span><strong>Security reminder:</strong> Only share ${isDownloadRequest ? 'documents' : 'access keys'} with trusted parties. Verify the requester's identity before sharing sensitive information.</span>
+                  </p>
+                </div>
+              </div>
+              
+              <div style="text-align: center; margin-top: 30px;">
+                <p style="color: #64748b; font-size: 13px; margin: 0 0 15px 0;">
+                  Need help? <a href="#" style="color: #6366f1; text-decoration: none; font-weight: 600;">Contact Support</a>
+                </p>
+              </div>
+            </div>
+            
+            <div style="height: 4px; background: linear-gradient(90deg, #6366f1, #818cf8, #10b981, #34d399);"></div>
+          </div>
+          
+          <div style="text-align: center; margin-top: 30px;">
+            <p style="color: #475569; font-size: 12px; margin: 0 0 5px 0;">
+              © ${new Date().getFullYear()} DocVerify. All rights reserved.
+            </p>
+            <p style="color: #64748b; font-size: 11px; margin: 0;">
+              This is an automated notification. Please do not reply to this email.
+            </p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `,
+  };
+
+  try {
+    const info = await transporter.sendMail(mailOptions);
+    console.log('Access request email sent:', info.messageId);
+    return { success: true, messageId: info.messageId };
+  } catch (error) {
+    console.error('Access request email sending failed:', error);
+    throw error;
+  }
+};
+
+// Send confirmation email to requester that their request was submitted
+const sendRequestConfirmationEmail = async (email, data) => {
+  const transporter = createTransporter();
+  const { requesterName, documentTitle, certificateId, requestType, ownerEmail } = data;
+
+  const isDownloadRequest = requestType === 'document_download';
+  const requestTypeLabel = isDownloadRequest ? 'Document Download' : 'Full Access';
+
+  const mailOptions = {
+    from: {
+      name: 'DocVerify',
+      address: process.env.EMAIL_USER,
+    },
+    to: email,
+    subject: `Your ${requestTypeLabel} Request Has Been Submitted - DocVerify`,
+    html: `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      </head>
+      <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0a0e1a;">
+        <div style="max-width: 600px; margin: 0 auto; padding: 40px 20px;">
+          <div style="background: linear-gradient(145deg, #111827 0%, #0f172a 50%, #1e1b4b 100%); border-radius: 24px; padding: 0; border: 1px solid rgba(99, 102, 241, 0.2); overflow: hidden;">
+            
+            <div style="background: linear-gradient(135deg, #6366f1 0%, #4f46e5 50%, #10b981 100%); padding: 40px; text-align: center;">
+              <h1 style="color: #ffffff; font-size: 28px; margin: 0;">DocVerify</h1>
+              <p style="color: rgba(255,255,255,0.85); font-size: 14px; margin: 8px 0 0 0;">Secure Document Verification Platform</p>
+            </div>
+            
+            <div style="padding: 40px;">
+              <div style="background: #ffffff; border-radius: 16px; padding: 35px;">
+                
+                <div style="text-align: center; margin-bottom: 25px;">
+                  <div style="display: inline-block; background: #dbeafe; border-radius: 50%; padding: 15px;">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M9 12L11 14L15 10M21 12C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C16.9706 3 21 7.02944 21 12Z" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </div>
+                </div>
+                
+                <h2 style="color: #1e293b; font-size: 22px; margin: 0 0 15px 0; text-align: center;">Request Submitted Successfully!</h2>
+                
+                <p style="color: #64748b; font-size: 15px; margin: 0 0 25px 0; text-align: center; line-height: 1.6;">
+                  Hello ${requesterName}, your ${requestTypeLabel.toLowerCase()} request has been sent to the document owner.
+                </p>
+                
+                <div style="background: #f8fafc; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
+                  <h3 style="color: #1e293b; font-size: 14px; margin: 0 0 15px 0; font-weight: 600;">📄 Request Details</h3>
+                  <table style="width: 100%; border-collapse: collapse;">
+                    <tr>
+                      <td style="color: #64748b; font-size: 14px; padding: 5px 0;">Document:</td>
+                      <td style="color: #1e293b; font-size: 14px; font-weight: 500; padding: 5px 0;">${documentTitle}</td>
+                    </tr>
+                    <tr>
+                      <td style="color: #64748b; font-size: 14px; padding: 5px 0;">Document ID:</td>
+                      <td style="color: #1e293b; font-size: 14px; font-weight: 500; padding: 5px 0; font-family: monospace;">${certificateId}</td>
+                    </tr>
+                    <tr>
+                      <td style="color: #64748b; font-size: 14px; padding: 5px 0;">Request Type:</td>
+                      <td style="color: #1e293b; font-size: 14px; font-weight: 500; padding: 5px 0;">${requestTypeLabel}</td>
+                    </tr>
+                  </table>
+                </div>
+                
+                <div style="background: #eff6ff; border-radius: 12px; padding: 20px; border-left: 4px solid #3b82f6;">
+                  <p style="color: #1e40af; font-size: 14px; margin: 0;">
+                    <strong>What's next?</strong><br>
+                    The document owner will review your request and contact you at this email address if they approve it.
+                  </p>
+                </div>
+              </div>
+            </div>
+            
+            <div style="height: 4px; background: linear-gradient(90deg, #6366f1, #818cf8, #10b981, #34d399);"></div>
+          </div>
+          
+          <div style="text-align: center; margin-top: 30px;">
+            <p style="color: #64748b; font-size: 12px; margin: 0;">© ${new Date().getFullYear()} DocVerify. All rights reserved.</p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `,
+  };
+
+  try {
+    const info = await transporter.sendMail(mailOptions);
+    console.log('Request confirmation email sent:', info.messageId);
+    return { success: true, messageId: info.messageId };
+  } catch (error) {
+    console.error('Request confirmation email sending failed:', error);
+    throw error;
+  }
+};
+
+// Send approval email to requester with download link or access key
+const sendRequestApprovalEmail = async (email, data) => {
+  const transporter = createTransporter();
+  const { requesterName, documentTitle, certificateId, requestType, accessKey, downloadUrl, ownerName, message } = data;
+
+  const isDownloadRequest = requestType === 'document_download';
+  const requestTypeLabel = isDownloadRequest ? 'Document Download' : 'Full Access';
+
+  const mailOptions = {
+    from: {
+      name: 'DocVerify',
+      address: process.env.EMAIL_USER,
+    },
+    to: email,
+    subject: `Your ${requestTypeLabel} Request Has Been Approved! - DocVerify`,
+    html: `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      </head>
+      <body style="margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #0a0e1a;">
+        <div style="max-width: 600px; margin: 0 auto; padding: 40px 20px;">
+          <div style="background: linear-gradient(145deg, #111827 0%, #0f172a 50%, #1e1b4b 100%); border-radius: 24px; padding: 0; border: 1px solid rgba(99, 102, 241, 0.2); overflow: hidden;">
+            
+            <div style="background: linear-gradient(135deg, #10b981 0%, #059669 50%, #6366f1 100%); padding: 40px; text-align: center;">
+              <h1 style="color: #ffffff; font-size: 28px; margin: 0;">DocVerify</h1>
+              <p style="color: rgba(255,255,255,0.85); font-size: 14px; margin: 8px 0 0 0;">Secure Document Verification Platform</p>
+            </div>
+            
+            <div style="padding: 40px;">
+              <div style="background: #ffffff; border-radius: 16px; padding: 35px;">
+                
+                <div style="text-align: center; margin-bottom: 25px;">
+                  <div style="display: inline-block; background: #d1fae5; border-radius: 50%; padding: 15px;">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M9 12L11 14L15 10M21 12C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C16.9706 3 21 7.02944 21 12Z" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </div>
+                </div>
+                
+                <h2 style="color: #1e293b; font-size: 22px; margin: 0 0 15px 0; text-align: center;">🎉 Request Approved!</h2>
+                
+                <p style="color: #64748b; font-size: 15px; margin: 0 0 25px 0; text-align: center; line-height: 1.6;">
+                  Hello ${requesterName}, great news! ${ownerName || 'The document owner'} has approved your ${requestTypeLabel.toLowerCase()} request.
+                </p>
+                
+                <div style="background: #f8fafc; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
+                  <h3 style="color: #1e293b; font-size: 14px; margin: 0 0 15px 0; font-weight: 600;">📄 Document Details</h3>
+                  <table style="width: 100%; border-collapse: collapse;">
+                    <tr>
+                      <td style="color: #64748b; font-size: 14px; padding: 5px 0;">Document:</td>
+                      <td style="color: #1e293b; font-size: 14px; font-weight: 500; padding: 5px 0;">${documentTitle}</td>
+                    </tr>
+                    <tr>
+                      <td style="color: #64748b; font-size: 14px; padding: 5px 0;">Document ID:</td>
+                      <td style="color: #1e293b; font-size: 14px; font-weight: 500; padding: 5px 0; font-family: monospace;">${certificateId}</td>
+                    </tr>
+                  </table>
+                </div>
+                
+                ${message ? `
+                <div style="background: #eff6ff; border-radius: 12px; padding: 20px; margin-bottom: 20px; border-left: 4px solid #3b82f6;">
+                  <h3 style="color: #1e40af; font-size: 14px; margin: 0 0 10px 0; font-weight: 600;">💬 Message from owner:</h3>
+                  <p style="color: #1e3a8a; font-size: 14px; margin: 0; font-style: italic;">"${message}"</p>
+                </div>
+                ` : ''}
+                
+                ${accessKey ? `
+                <div style="background: #fef3c7; border-radius: 12px; padding: 20px; margin-bottom: 20px; border-left: 4px solid #f59e0b;">
+                  <h3 style="color: #92400e; font-size: 14px; margin: 0 0 10px 0; font-weight: 600;">🔑 Your Access Key</h3>
+                  <p style="color: #78350f; font-size: 18px; margin: 0; font-family: monospace; background: #fffbeb; padding: 10px; border-radius: 8px; text-align: center; letter-spacing: 2px;">
+                    ${accessKey}
+                  </p>
+                  <p style="color: #92400e; font-size: 12px; margin: 10px 0 0 0;">
+                    Use this key on the verification page to see all protected fields.
+                  </p>
+                </div>
+                ` : ''}
+                
+                ${downloadUrl ? `
+                <div style="text-align: center; margin: 25px 0;">
+                  <a href="${downloadUrl}" 
+                     style="display: inline-block; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white; padding: 16px 32px; border-radius: 12px; text-decoration: none; font-weight: 600; font-size: 16px;">
+                    📥 Download Document
+                  </a>
+                  <p style="color: #64748b; font-size: 12px; margin: 15px 0 0 0;">
+                    This download link may expire. Download the document as soon as possible.
+                  </p>
+                </div>
+                ` : ''}
+                
+                <div style="height: 1px; background: linear-gradient(90deg, transparent, #e2e8f0, transparent); margin: 25px 0;"></div>
+                
+                <div style="background: #fef2f2; border-radius: 12px; padding: 15px; border-left: 4px solid #ef4444;">
+                  <p style="color: #991b1b; font-size: 13px; margin: 0;">
+                    <strong>⚠️ Security reminder:</strong> Do not share access keys or download links with others. Keep this information confidential.
+                  </p>
+                </div>
+              </div>
+            </div>
+            
+            <div style="height: 4px; background: linear-gradient(90deg, #10b981, #34d399, #6366f1, #818cf8);"></div>
+          </div>
+          
+          <div style="text-align: center; margin-top: 30px;">
+            <p style="color: #64748b; font-size: 12px; margin: 0;">© ${new Date().getFullYear()} DocVerify. All rights reserved.</p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `,
+  };
+
+  try {
+    const info = await transporter.sendMail(mailOptions);
+    console.log('Request approval email sent:', info.messageId);
+    return { success: true, messageId: info.messageId };
+  } catch (error) {
+    console.error('Request approval email sending failed:', error);
+    throw error;
+  }
+};
+
 module.exports = {
   generateOTP,
   sendOTPEmail,
+  sendAccessRequestEmail,
+  sendRequestConfirmationEmail,
+  sendRequestApprovalEmail,
 };

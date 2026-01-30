@@ -541,6 +541,34 @@ export const api = {
     return response.json();
   },
 
+  // Update certificate fields (owner or admin)
+  updateCertificateFields: async (certificateId, data) => {
+    const response = await fetch(`${API_URL}/certificates/${certificateId}/update-fields`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(data),
+    });
+    return response.json();
+  },
+
+  // Get field visibility settings
+  getFieldVisibility: async (certificateId) => {
+    const response = await fetch(`${API_URL}/certificates/${certificateId}/field-visibility`, {
+      headers: getAuthHeaders(),
+    });
+    return response.json();
+  },
+
+  // Update field visibility settings
+  updateFieldVisibility: async (certificateId, data) => {
+    const response = await fetch(`${API_URL}/certificates/${certificateId}/field-visibility`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(data),
+    });
+    return response.json();
+  },
+
   // Verify document (tiered access)
   verify: async (certificateId, accessKey = '') => {
     const response = await fetch(`${API_URL}/verify`, {
@@ -555,6 +583,26 @@ export const api = {
   quickVerify: async (certificateId) => {
     const response = await fetch(`${API_URL}/verify/quick/${certificateId}`, {
       headers: getAuthHeaders(),
+    });
+    return response.json();
+  },
+
+  // Request full access from document owner
+  requestFullAccess: async (certificateId, data) => {
+    const response = await fetch(`${API_URL}/verify/request-access/${certificateId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    return response.json();
+  },
+
+  // Approve access request and send email to requester
+  approveAccessRequest: async (certificateId, data) => {
+    const response = await fetch(`${API_URL}/certificates/${certificateId}/approve-request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify(data),
     });
     return response.json();
   },

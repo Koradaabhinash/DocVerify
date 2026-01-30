@@ -6,12 +6,13 @@ import { FcGoogle } from 'react-icons/fc';
 import { FaGithub } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import Logo from '../../components/Logo';
-import api from '../../services/api';
+import { useAuth } from '../../contexts/AuthContext';
 import GlobalBackground from '../../components/animations/GlobalBackground/GlobalBackground';
 
 const Login = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { login } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({
     email: '',
@@ -36,7 +37,7 @@ const Login = () => {
     setIsLoading(true);
 
     try {
-      const result = await api.login(formData.email, formData.password);
+      const result = await login(formData.email, formData.password);
 
       if (result.success) {
         // Check if 2FA is required
@@ -49,13 +50,18 @@ const Login = () => {
         toast.success('Welcome back!');
         const user = result.data.user;
 
-        // Navigate based on role
-        if (user.role === 'admin' || user.role === 'institution') {
-          navigate('/admin');
+        // Get the intended destination or default based on role
+        const from = location.state?.from;
+        
+        // Navigate based on role or to the original destination
+        if (from && from !== '/login') {
+          navigate(from, { replace: true });
+        } else if (user.role === 'admin' || user.role === 'institution') {
+          navigate('/admin', { replace: true });
         } else if (user.role === 'verifier') {
-          navigate('/verifier');
+          navigate('/verifier', { replace: true });
         } else {
-          navigate('/dashboard');
+          navigate('/dashboard', { replace: true });
         }
       } else {
         setError(result.message || 'Login failed');

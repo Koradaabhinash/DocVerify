@@ -39,7 +39,6 @@ const MyCertificates = lazy(() => import('./pages/dashboard/user/MyCertificates'
 const CertificateDetails = lazy(() => import('./pages/dashboard/user/CertificateDetails'));
 const SelectTemplate = lazy(() => import('./pages/dashboard/user/SelectTemplate'));
 const DocumentEditor = lazy(() => import('./pages/dashboard/user/DocumentEditor'));
-const IssueDocument = lazy(() => import('./pages/dashboard/user/IssueDocument'));
 
 // Admin Dashboard Sub-pages
 const BulkIssuance = lazy(() => import('./pages/dashboard/admin/BulkIssuance'));
@@ -125,7 +124,6 @@ function AppContent() {
             }>
               <Route index element={<MyCertificates />} />
               <Route path="create" element={<SelectTemplate />} />
-              <Route path="issue" element={<IssueDocument />} />
               <Route path="bulk-issue" element={<BulkIssuance />} />
               <Route path="upload" element={<UploadCertificate />} />
               <Route path="certificates" element={<MyCertificates />} />
@@ -143,7 +141,6 @@ function AppContent() {
               <Route index element={<Analytics />} />
               <Route path="analytics" element={<Analytics />} />
               <Route path="create" element={<SelectTemplate />} />
-              <Route path="issue" element={<IssueDocument />} />
               <Route path="bulk-issue" element={<BulkIssuance />} />
               <Route path="manage" element={<ManageCertificates />} />
               <Route path="users" element={<Users />} />

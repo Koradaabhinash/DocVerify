@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import api from '../../services/api';
+import { useAuth } from '../../contexts/AuthContext';
 
 const AuthCallback = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { loginWithOAuth } = useAuth();
 
   useEffect(() => {
     const token = searchParams.get('token');
@@ -22,18 +23,18 @@ const AuthCallback = () => {
       try {
         const user = JSON.parse(decodeURIComponent(userParam));
         
-        // Store auth data using multi-account system
-        api.storeOAuthLogin(token, user);
+        // Store auth data using context (updates state properly)
+        loginWithOAuth(token, user);
         
         toast.success(`Welcome, ${user.name}!`);
         
         // Navigate based on role
         if (user.role === 'admin' || user.role === 'institution') {
-          navigate('/admin');
+          navigate('/admin', { replace: true });
         } else if (user.role === 'verifier') {
-          navigate('/verifier');
+          navigate('/verifier', { replace: true });
         } else {
-          navigate('/dashboard');
+          navigate('/dashboard', { replace: true });
         }
       } catch (err) {
         console.error('Failed to parse user data:', err);
@@ -44,7 +45,7 @@ const AuthCallback = () => {
       toast.error('Authentication failed');
       navigate('/login');
     }
-  }, [navigate, searchParams]);
+  }, [navigate, searchParams, loginWithOAuth]);
 
   return (
     <div className="min-h-screen bg-dark-300 flex items-center justify-center">

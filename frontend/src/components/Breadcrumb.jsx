@@ -17,7 +17,7 @@ const Breadcrumb = ({ items, className = '' }) => {
       'dashboard': 'Dashboard',
       'admin': 'Admin Panel',
       'verifier': 'Verifier Portal',
-      'create': 'Create Document',
+      'create': 'Canvas Editor',
       'upload': 'Upload Document',
       'certificates': 'My Documents',
       'documents': 'Documents',
@@ -28,7 +28,6 @@ const Breadcrumb = ({ items, className = '' }) => {
       'bulk-issue': 'Bulk Issue',
       'scan': 'Scan & Verify',
       'history': 'History',
-      'issue': 'Issue Document',
     };
 
     return pathnames.map((name, index) => {
