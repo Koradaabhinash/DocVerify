@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { 
   HiSearch, 
@@ -12,7 +12,11 @@ import {
   HiTrash,
   HiDownload,
   HiDotsVertical,
-  HiRefresh
+  HiRefresh,
+  HiX,
+  HiBan,
+  HiDocumentDuplicate,
+  HiShieldCheck
 } from 'react-icons/hi';
 import toast from 'react-hot-toast';
 import api from '../../../services/api';
@@ -23,6 +27,11 @@ const ManageCertificates = () => {
   const [selectedCerts, setSelectedCerts] = useState([]);
   const [certificates, setCertificates] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [previewModal, setPreviewModal] = useState(null);
+  const [revokeModal, setRevokeModal] = useState(null);
+  const [reissueModal, setReissueModal] = useState(null);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [revokeReason, setRevokeReason] = useState('');
 
   const fetchCertificates = async () => {
     setLoading(true);
@@ -49,20 +58,6 @@ const ManageCertificates = () => {
     const matchesFilter = filter === 'all' || cert.extractionStatus === filter;
     return matchesSearch && matchesFilter;
   });
-
-  const getStatusBadge = (status) => {
-    const styles = {
-      completed: 'bg-accent-600/20 text-accent-400',
-      pending: 'bg-yellow-600/20 text-yellow-400',
-      processing: 'bg-blue-600/20 text-blue-400',
-      failed: 'bg-red-600/20 text-red-400',
-    };
-    return (
-      <span className={`px-2 py-1 rounded-lg text-xs font-medium ${styles[status] || styles.pending}`}>
-        {status ? status.charAt(0).toUpperCase() + status.slice(1) : 'Unknown'}
-      </span>
-    );
-  };
 
   const toggleSelect = (id) => {
     setSelectedCerts(prev => 
@@ -93,6 +88,95 @@ const ManageCertificates = () => {
     } catch (error) {
       toast.error('Failed to delete certificates');
     }
+  };
+
+  const handleRevoke = async () => {
+    if (!revokeModal) return;
+    
+    setActionLoading(true);
+    try {
+      const result = await api.revokeCertificate(revokeModal.certificateId, revokeReason);
+      if (result.success) {
+        toast.success('Certificate revoked successfully');
+        setRevokeModal(null);
+        setRevokeReason('');
+        fetchCertificates();
+      } else {
+        toast.error(result.message || 'Failed to revoke certificate');
+      }
+    } catch (error) {
+      toast.error('Failed to revoke certificate');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleReinstate = async (cert) => {
+    if (!window.confirm('Reinstate this certificate? It will become active again.')) return;
+    
+    try {
+      const result = await api.reinstateCertificate(cert.certificateId);
+      if (result.success) {
+        toast.success('Certificate reinstated successfully');
+        fetchCertificates();
+      } else {
+        toast.error(result.message || 'Failed to reinstate certificate');
+      }
+    } catch (error) {
+      toast.error('Failed to reinstate certificate');
+    }
+  };
+
+  const handleReissue = async () => {
+    if (!reissueModal) return;
+    
+    setActionLoading(true);
+    try {
+      const result = await api.reissueCertificate(reissueModal.certificateId);
+      if (result.success) {
+        toast.success(`Certificate reissued! New ID: ${result.data.newCertificateId}`);
+        setReissueModal(null);
+        fetchCertificates();
+      } else {
+        toast.error(result.message || 'Failed to reissue certificate');
+      }
+    } catch (error) {
+      toast.error('Failed to reissue certificate');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const getStatusBadge = (cert) => {
+    // Check document status first (revoked, superseded, etc.)
+    if (cert.status === 'revoked') {
+      return (
+        <span className="px-2 py-1 rounded-lg text-xs font-medium bg-red-600/20 text-red-400">
+          Revoked
+        </span>
+      );
+    }
+    if (cert.status === 'superseded') {
+      return (
+        <span className="px-2 py-1 rounded-lg text-xs font-medium bg-orange-600/20 text-orange-400">
+          Superseded
+        </span>
+      );
+    }
+    
+    // Fall back to extraction status
+    const status = cert.extractionStatus;
+    const styles = {
+      completed: 'bg-accent-600/20 text-accent-400',
+      pending: 'bg-yellow-600/20 text-yellow-400',
+      processing: 'bg-blue-600/20 text-blue-400',
+      failed: 'bg-red-600/20 text-red-400',
+    };
+    return (
+      <span className={`px-2 py-1 rounded-lg text-xs font-medium ${styles[status] || styles.pending}`}>
+        {status ? status.charAt(0).toUpperCase() + status.slice(1) : 'Active'}
+      </span>
+    );
   };
 
   if (loading) {
@@ -228,15 +312,54 @@ const ManageCertificates = () => {
                   <td className="px-4 py-4 text-gray-400 text-sm">
                     {new Date(cert.createdAt).toLocaleDateString()}
                   </td>
-                  <td className="px-4 py-4">{getStatusBadge(cert.extractionStatus)}</td>
+                  <td className="px-4 py-4">{getStatusBadge(cert)}</td>
                   <td className="px-4 py-4">
                     <div className="flex items-center gap-2">
-                      <Link 
-                        to={`/dashboard/certificates/${cert.certificateId}`}
+                      <button 
+                        onClick={() => setPreviewModal(cert)}
                         className="p-2 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white"
+                        title="Preview"
                       >
                         <HiEye className="w-4 h-4" />
+                      </button>
+                      <Link 
+                        to={`/dashboard/certificates/${cert.certificateId}`}
+                        className="p-2 rounded-lg hover:bg-primary-500/10 text-gray-400 hover:text-primary-400"
+                        title="View Details"
+                      >
+                        <HiDocumentText className="w-4 h-4" />
                       </Link>
+                      {/* Revoke/Reinstate buttons */}
+                      {cert.status === 'revoked' ? (
+                        <button 
+                          onClick={() => handleReinstate(cert.certificateId)}
+                          disabled={actionLoading === cert.certificateId}
+                          className="p-2 rounded-lg hover:bg-green-500/10 text-gray-400 hover:text-green-400 disabled:opacity-50"
+                          title="Reinstate Certificate"
+                        >
+                          <HiShieldCheck className="w-4 h-4" />
+                        </button>
+                      ) : cert.status !== 'superseded' && (
+                        <button 
+                          onClick={() => setRevokeModal(cert)}
+                          disabled={actionLoading === cert.certificateId}
+                          className="p-2 rounded-lg hover:bg-orange-500/10 text-gray-400 hover:text-orange-400 disabled:opacity-50"
+                          title="Revoke Certificate"
+                        >
+                          <HiBan className="w-4 h-4" />
+                        </button>
+                      )}
+                      {/* Reissue button */}
+                      {cert.status !== 'superseded' && (
+                        <button 
+                          onClick={() => setReissueModal(cert)}
+                          disabled={actionLoading === cert.certificateId}
+                          className="p-2 rounded-lg hover:bg-blue-500/10 text-gray-400 hover:text-blue-400 disabled:opacity-50"
+                          title="Reissue Certificate"
+                        >
+                          <HiDocumentDuplicate className="w-4 h-4" />
+                        </button>
+                      )}
                       <button 
                         onClick={async () => {
                           if (window.confirm('Delete this certificate?')) {
@@ -246,6 +369,7 @@ const ManageCertificates = () => {
                           }
                         }}
                         className="p-2 rounded-lg hover:bg-red-500/10 text-gray-400 hover:text-red-400"
+                        title="Delete"
                       >
                         <HiTrash className="w-4 h-4" />
                       </button>
@@ -272,6 +396,231 @@ const ManageCertificates = () => {
           </p>
         </div>
       </div>
+
+      {/* Preview Modal */}
+      <AnimatePresence>
+        {previewModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4"
+            onClick={() => setPreviewModal(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="bg-dark-200 rounded-2xl max-w-4xl max-h-[90vh] w-full overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="flex items-center justify-between p-4 border-b border-white/10">
+                <div>
+                  <h3 className="text-white font-semibold">{previewModal.title}</h3>
+                  <p className="text-gray-400 text-sm font-mono">{previewModal.certificateId}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Link
+                    to={`/dashboard/certificates/${previewModal.certificateId}`}
+                    className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
+                  >
+                    View Details
+                  </Link>
+                  <button
+                    onClick={() => setPreviewModal(null)}
+                    className="p-2 text-gray-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+                  >
+                    <HiX className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Modal Content */}
+              <div className="p-4 overflow-auto max-h-[calc(90vh-100px)] flex items-center justify-center bg-gray-900/50">
+                {previewModal.previewUrl ? (
+                  <img 
+                    src={previewModal.previewUrl} 
+                    alt={previewModal.title}
+                    className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
+                  />
+                ) : previewModal.filePath && previewModal.fileType ? (
+                  previewModal.fileType === 'application/pdf' ? (
+                    <iframe
+                      src={api.getPreviewUrl(previewModal.certificateId)}
+                      className="w-full h-[70vh] rounded-lg"
+                      title={previewModal.title}
+                    />
+                  ) : previewModal.fileType?.startsWith('image/') ? (
+                    <img 
+                      src={api.getPreviewUrl(previewModal.certificateId)} 
+                      alt={previewModal.title}
+                      className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
+                    />
+                  ) : previewModal.fileType === 'text/plain' ? (
+                    <iframe
+                      src={api.getPreviewUrl(previewModal.certificateId)}
+                      className="w-full h-[70vh] rounded-lg bg-white"
+                      title={previewModal.title}
+                    />
+                  ) : (
+                    <div className="text-center py-20">
+                      <HiDocumentText className="w-24 h-24 text-gray-600 mx-auto mb-4" />
+                      <p className="text-gray-400">Preview not available for this file type</p>
+                      <p className="text-gray-500 text-sm mt-2">{previewModal.fileType}</p>
+                    </div>
+                  )
+                ) : (
+                  <div className="text-center py-20">
+                    <HiDocumentText className="w-24 h-24 text-gray-600 mx-auto mb-4" />
+                    <p className="text-gray-400">Preview not available</p>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Revoke Modal */}
+      <AnimatePresence>
+        {revokeModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4"
+            onClick={() => setRevokeModal(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-gray-900 border border-white/10 rounded-2xl max-w-md w-full overflow-hidden"
+            >
+              <div className="p-6">
+                <div className="flex items-center gap-4 mb-4">
+                  <div className="p-3 bg-orange-500/20 rounded-xl">
+                    <HiBan className="w-6 h-6 text-orange-400" />
+                  </div>
+                  <div>
+                    <h3 className="text-white font-semibold text-lg">Revoke Certificate</h3>
+                    <p className="text-gray-400 text-sm">This action can be reversed</p>
+                  </div>
+                </div>
+                <p className="text-gray-300 mb-4">
+                  Are you sure you want to revoke certificate <span className="font-mono text-primary-400">{revokeModal.certificateId}</span>?
+                </p>
+                <div className="mb-4">
+                  <label className="block text-gray-400 text-sm mb-2">Reason for revocation</label>
+                  <textarea
+                    value={revokeReason}
+                    onChange={(e) => setRevokeReason(e.target.value)}
+                    placeholder="Enter reason for revoking this certificate..."
+                    className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-primary-500 resize-none"
+                    rows={3}
+                  />
+                </div>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => {
+                      setRevokeModal(null);
+                      setRevokeReason('');
+                    }}
+                    className="flex-1 px-4 py-3 bg-white/5 text-white rounded-xl hover:bg-white/10 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => handleRevoke(revokeModal.certificateId)}
+                    disabled={actionLoading === revokeModal.certificateId}
+                    className="flex-1 px-4 py-3 bg-orange-600 text-white rounded-xl hover:bg-orange-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    {actionLoading === revokeModal.certificateId ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        Revoking...
+                      </>
+                    ) : (
+                      <>
+                        <HiBan className="w-4 h-4" />
+                        Revoke
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Reissue Modal */}
+      <AnimatePresence>
+        {reissueModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4"
+            onClick={() => setReissueModal(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-gray-900 border border-white/10 rounded-2xl max-w-md w-full overflow-hidden"
+            >
+              <div className="p-6">
+                <div className="flex items-center gap-4 mb-4">
+                  <div className="p-3 bg-blue-500/20 rounded-xl">
+                    <HiDocumentDuplicate className="w-6 h-6 text-blue-400" />
+                  </div>
+                  <div>
+                    <h3 className="text-white font-semibold text-lg">Reissue Certificate</h3>
+                    <p className="text-gray-400 text-sm">Create a new version of this certificate</p>
+                  </div>
+                </div>
+                <p className="text-gray-300 mb-4">
+                  This will create a new certificate based on <span className="font-mono text-primary-400">{reissueModal.certificateId}</span> and mark the original as superseded.
+                </p>
+                <div className="bg-blue-500/10 border border-blue-500/20 rounded-xl p-4 mb-4">
+                  <p className="text-blue-300 text-sm">
+                    <strong>Note:</strong> The new certificate will have a new ID and timestamp. The original certificate will remain viewable but marked as superseded.
+                  </p>
+                </div>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setReissueModal(null)}
+                    className="flex-1 px-4 py-3 bg-white/5 text-white rounded-xl hover:bg-white/10 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => handleReissue(reissueModal.certificateId)}
+                    disabled={actionLoading === reissueModal.certificateId}
+                    className="flex-1 px-4 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    {actionLoading === reissueModal.certificateId ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        Reissuing...
+                      </>
+                    ) : (
+                      <>
+                        <HiDocumentDuplicate className="w-4 h-4" />
+                        Reissue
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

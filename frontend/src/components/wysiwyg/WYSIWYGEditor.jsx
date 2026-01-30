@@ -357,7 +357,7 @@ const WYSIWYGEditor = ({ template, documentType, documentId, onSave, onExport })
     })));
   };
 
-  // Apply template design to canvas
+  // Apply template design to canvas based on document type
   const applyTemplate = (c, tmpl) => {
     if (!c || !tmpl) return;
 
@@ -367,129 +367,296 @@ const WYSIWYGEditor = ({ template, documentType, documentId, onSave, onExport })
     // Background
     c.backgroundColor = colors.accent || '#ffffff';
 
+    // Apply document-type-specific layout
+    if (documentType === 'student_id') {
+      applyStudentIDLayout(c, colors, width, height, tmpl);
+    } else if (documentType === 'bill') {
+      applyBillLayout(c, colors, width, height, tmpl);
+    } else if (documentType === 'access_pass') {
+      applyAccessPassLayout(c, colors, width, height, tmpl);
+    } else {
+      // Default: Certificate layout
+      applyCertificateLayout(c, colors, width, height, tmpl);
+    }
+
+    c.renderAll();
+    refreshLayers(c);
+  };
+
+  // Certificate Layout
+  const applyCertificateLayout = (c, colors, width, height, tmpl) => {
     // Header decoration
     if (tmpl.style === 'modern' || tmpl.style === 'corporate' || tmpl.style === 'tech') {
       const header = new fabric.Rect({
-        left: 0,
-        top: 0,
-        width: width,
-        height: 100,
-        fill: colors.primary,
-        selectable: false,
-        customName: 'Header',
+        left: 0, top: 0, width: width, height: 100,
+        fill: colors.primary, selectable: false, customName: 'Header',
       });
       c.add(header);
     }
 
-    // Title
-    const title = new fabric.IText('CERTIFICATE', {
-      left: width / 2,
-      top: tmpl.style === 'modern' ? 40 : 80,
-      originX: 'center',
-      fontSize: 42,
-      fontFamily: 'Georgia, serif',
-      fontWeight: 'bold',
-      fill: tmpl.style === 'modern' ? '#ffffff' : colors.primary,
-      customName: 'Title',
-    });
-    c.add(title);
+    c.add(new fabric.IText('CERTIFICATE', {
+      left: width / 2, top: tmpl.style === 'modern' ? 40 : 80, originX: 'center',
+      fontSize: 42, fontFamily: 'Georgia, serif', fontWeight: 'bold',
+      fill: tmpl.style === 'modern' ? '#ffffff' : colors.primary, customName: 'Title',
+    }));
 
-    // Subtitle
-    const subtitle = new fabric.IText('of Achievement', {
-      left: width / 2,
-      top: title.top + 50,
-      originX: 'center',
-      fontSize: 24,
-      fontFamily: 'Georgia, serif',
-      fontStyle: 'italic',
-      fill: colors.secondary,
-      customName: 'Subtitle',
-    });
-    c.add(subtitle);
+    c.add(new fabric.IText('of Achievement', {
+      left: width / 2, top: tmpl.style === 'modern' ? 90 : 130, originX: 'center',
+      fontSize: 24, fontFamily: 'Georgia, serif', fontStyle: 'italic',
+      fill: colors.secondary, customName: 'Subtitle',
+    }));
 
-    // "This is to certify that"
-    const certifyText = new fabric.IText('This is to certify that', {
-      left: width / 2,
-      top: subtitle.top + 60,
-      originX: 'center',
-      fontSize: 14,
-      fontFamily: 'Georgia, serif',
-      fill: colors.text,
-      customName: 'Certify Text',
-    });
-    c.add(certifyText);
+    c.add(new fabric.IText('This is to certify that', {
+      left: width / 2, top: 190, originX: 'center',
+      fontSize: 14, fontFamily: 'Georgia, serif', fill: colors.text, customName: 'Certify Text',
+    }));
 
-    // Recipient Name Placeholder
-    const recipientName = new fabric.IText('Recipient Name', {
-      left: width / 2,
-      top: certifyText.top + 40,
-      originX: 'center',
-      fontSize: 32,
-      fontFamily: 'Georgia, serif',
-      fontWeight: 'bold',
-      fill: colors.primary,
-      customName: 'Recipient Name',
-    });
-    c.add(recipientName);
+    c.add(new fabric.IText('Recipient Name', {
+      left: width / 2, top: 230, originX: 'center',
+      fontSize: 32, fontFamily: 'Georgia, serif', fontWeight: 'bold',
+      fill: colors.primary, customName: 'Recipient Name',
+    }));
 
-    // Underline
-    const underline = new fabric.Line([width / 2 - 150, recipientName.top + 45, width / 2 + 150, recipientName.top + 45], {
-      stroke: colors.secondary,
-      strokeWidth: 2,
-      selectable: false,
-      customName: 'Underline',
-    });
-    c.add(underline);
+    c.add(new fabric.Line([width / 2 - 150, 275, width / 2 + 150, 275], {
+      stroke: colors.secondary, strokeWidth: 2, selectable: false, customName: 'Underline',
+    }));
 
-    // "has successfully completed"
-    const completedText = new fabric.IText('has successfully completed', {
-      left: width / 2,
-      top: underline.top + 20,
-      originX: 'center',
-      fontSize: 14,
-      fontFamily: 'Georgia, serif',
-      fill: colors.text,
-      customName: 'Completed Text',
-    });
-    c.add(completedText);
+    c.add(new fabric.IText('has successfully completed', {
+      left: width / 2, top: 295, originX: 'center',
+      fontSize: 14, fontFamily: 'Georgia, serif', fill: colors.text, customName: 'Completed Text',
+    }));
 
-    // Course Name Placeholder
-    const courseName = new fabric.IText('Course Name', {
-      left: width / 2,
-      top: completedText.top + 35,
-      originX: 'center',
-      fontSize: 22,
-      fontFamily: 'Georgia, serif',
-      fontWeight: 'bold',
-      fill: colors.primary,
-      customName: 'Course Name',
-    });
-    c.add(courseName);
+    c.add(new fabric.IText('Course Name', {
+      left: width / 2, top: 330, originX: 'center',
+      fontSize: 22, fontFamily: 'Georgia, serif', fontWeight: 'bold',
+      fill: colors.primary, customName: 'Course Name',
+    }));
 
-    // Date
-    const dateText = new fabric.IText('Date: _______________', {
-      left: 80,
-      top: height - 100,
-      fontSize: 12,
-      fontFamily: 'Georgia, serif',
-      fill: colors.text,
-      customName: 'Date',
-    });
-    c.add(dateText);
+    c.add(new fabric.IText('Date: _______________', {
+      left: 80, top: height - 100, fontSize: 12,
+      fontFamily: 'Georgia, serif', fill: colors.text, customName: 'Date',
+    }));
 
-    // Signature
-    const signatureText = new fabric.IText('Signature: _______________', {
-      left: width - 220,
-      top: height - 100,
-      fontSize: 12,
-      fontFamily: 'Georgia, serif',
-      fill: colors.text,
-      customName: 'Signature',
-    });
-    c.add(signatureText);
+    c.add(new fabric.IText('Signature: _______________', {
+      left: width - 220, top: height - 100, fontSize: 12,
+      fontFamily: 'Georgia, serif', fill: colors.text, customName: 'Signature',
+    }));
+  };
 
-    c.renderAll();
-    refreshLayers(c);
+  // Student ID Layout
+  const applyStudentIDLayout = (c, colors, width, height, tmpl) => {
+    // Header bar
+    c.add(new fabric.Rect({
+      left: 0, top: 0, width: width, height: 60,
+      fill: colors.primary, selectable: false, customName: 'Header Bar',
+    }));
+
+    // Institution name
+    c.add(new fabric.IText('TECH UNIVERSITY', {
+      left: width / 2, top: 20, originX: 'center',
+      fontSize: 18, fontFamily: 'Arial, sans-serif', fontWeight: 'bold',
+      fill: '#ffffff', customName: 'Institution',
+    }));
+
+    // Photo placeholder
+    c.add(new fabric.Rect({
+      left: 20, top: 80, width: 100, height: 120,
+      fill: '#e5e7eb', stroke: colors.secondary, strokeWidth: 2,
+      rx: 4, ry: 4, customName: 'Photo Placeholder',
+    }));
+
+    c.add(new fabric.IText('PHOTO', {
+      left: 70, top: 130, originX: 'center',
+      fontSize: 12, fill: '#9ca3af', customName: 'Photo Text',
+    }));
+
+    // Student details
+    c.add(new fabric.IText('Student Name', {
+      left: 140, top: 85, fontSize: 20, fontWeight: 'bold',
+      fontFamily: 'Arial, sans-serif', fill: colors.primary, customName: 'Student Name',
+    }));
+
+    c.add(new fabric.IText('ID: STU-2024-001', {
+      left: 140, top: 115, fontSize: 14,
+      fontFamily: 'Arial, sans-serif', fill: colors.text, customName: 'Student ID',
+    }));
+
+    c.add(new fabric.IText('Course: Computer Science', {
+      left: 140, top: 140, fontSize: 12,
+      fontFamily: 'Arial, sans-serif', fill: colors.text, customName: 'Course',
+    }));
+
+    c.add(new fabric.IText('Department: Engineering', {
+      left: 140, top: 160, fontSize: 12,
+      fontFamily: 'Arial, sans-serif', fill: colors.text, customName: 'Department',
+    }));
+
+    c.add(new fabric.IText('Valid: 2024 - 2025', {
+      left: 140, top: 180, fontSize: 12,
+      fontFamily: 'Arial, sans-serif', fill: colors.secondary, customName: 'Validity',
+    }));
+
+    // Footer
+    c.add(new fabric.Rect({
+      left: 0, top: height - 30, width: width, height: 30,
+      fill: colors.secondary, selectable: false, customName: 'Footer Bar',
+    }));
+  };
+
+  // Bill/Invoice Layout
+  const applyBillLayout = (c, colors, width, height, tmpl) => {
+    // Company header
+    c.add(new fabric.IText('TECHCORP SOLUTIONS', {
+      left: 40, top: 40, fontSize: 28, fontWeight: 'bold',
+      fontFamily: 'Arial, sans-serif', fill: colors.primary, customName: 'Company Name',
+    }));
+
+    c.add(new fabric.IText('123 Business Ave, Suite 100\nNew York, NY 10001\nPhone: (555) 123-4567', {
+      left: 40, top: 80, fontSize: 11, lineHeight: 1.4,
+      fontFamily: 'Arial, sans-serif', fill: colors.text, customName: 'Company Address',
+    }));
+
+    // Invoice title
+    c.add(new fabric.IText('INVOICE', {
+      left: width - 40, top: 40, originX: 'right',
+      fontSize: 36, fontWeight: 'bold',
+      fontFamily: 'Arial, sans-serif', fill: colors.primary, customName: 'Invoice Title',
+    }));
+
+    c.add(new fabric.IText('Invoice #: INV-2024-001\nDate: Jan 30, 2026\nDue Date: Mar 1, 2026', {
+      left: width - 40, top: 90, originX: 'right',
+      fontSize: 11, lineHeight: 1.4, textAlign: 'right',
+      fontFamily: 'Arial, sans-serif', fill: colors.text, customName: 'Invoice Details',
+    }));
+
+    // Bill To section
+    c.add(new fabric.IText('BILL TO:', {
+      left: 40, top: 180, fontSize: 12, fontWeight: 'bold',
+      fontFamily: 'Arial, sans-serif', fill: colors.secondary, customName: 'Bill To Label',
+    }));
+
+    c.add(new fabric.IText('Customer Name\n456 Client Street\nLos Angeles, CA 90001', {
+      left: 40, top: 200, fontSize: 12, lineHeight: 1.4,
+      fontFamily: 'Arial, sans-serif', fill: colors.text, customName: 'Customer Info',
+    }));
+
+    // Table header
+    c.add(new fabric.Rect({
+      left: 40, top: 280, width: width - 80, height: 30,
+      fill: colors.primary, selectable: false, customName: 'Table Header',
+    }));
+
+    c.add(new fabric.IText('Description                              Qty        Price         Amount', {
+      left: 50, top: 288, fontSize: 11, fontWeight: 'bold',
+      fontFamily: 'Courier New, monospace', fill: '#ffffff', customName: 'Table Headers',
+    }));
+
+    // Sample items
+    c.add(new fabric.IText('Web Development Services                 10        $150.00       $1,500.00\nUI/UX Design                              5        $200.00       $1,000.00\nServer Maintenance                        1        $500.00         $500.00', {
+      left: 50, top: 320, fontSize: 11, lineHeight: 1.8,
+      fontFamily: 'Courier New, monospace', fill: colors.text, customName: 'Line Items',
+    }));
+
+    // Totals
+    c.add(new fabric.IText('Subtotal:\nTax (10%):\nTotal Due:', {
+      left: width - 200, top: height - 150, fontSize: 12, lineHeight: 1.6, textAlign: 'right',
+      fontFamily: 'Arial, sans-serif', fill: colors.text, customName: 'Total Labels',
+    }));
+
+    c.add(new fabric.IText('$3,000.00\n$300.00\n$3,300.00', {
+      left: width - 50, top: height - 150, originX: 'right',
+      fontSize: 12, lineHeight: 1.6, textAlign: 'right', fontWeight: 'bold',
+      fontFamily: 'Arial, sans-serif', fill: colors.primary, customName: 'Total Values',
+    }));
+
+    // Footer
+    c.add(new fabric.IText('Thank you for your business!', {
+      left: width / 2, top: height - 60, originX: 'center',
+      fontSize: 14, fontStyle: 'italic',
+      fontFamily: 'Georgia, serif', fill: colors.secondary, customName: 'Footer Message',
+    }));
+  };
+
+  // Access Pass Layout
+  const applyAccessPassLayout = (c, colors, width, height, tmpl) => {
+    // Header bar
+    c.add(new fabric.Rect({
+      left: 0, top: 0, width: width, height: 70,
+      fill: colors.primary, selectable: false, customName: 'Header Bar',
+    }));
+
+    // Organization name
+    c.add(new fabric.IText('GLOBAL TECH INDUSTRIES', {
+      left: width / 2, top: 15, originX: 'center',
+      fontSize: 16, fontFamily: 'Arial, sans-serif', fontWeight: 'bold',
+      fill: '#ffffff', customName: 'Organization',
+    }));
+
+    // Pass type badge
+    c.add(new fabric.IText('EMPLOYEE', {
+      left: width / 2, top: 42, originX: 'center',
+      fontSize: 12, fontFamily: 'Arial, sans-serif', fontWeight: 'bold',
+      fill: colors.accent, customName: 'Pass Type',
+    }));
+
+    // Photo placeholder
+    c.add(new fabric.Rect({
+      left: width / 2 - 50, top: 90, width: 100, height: 120,
+      fill: '#e5e7eb', stroke: colors.secondary, strokeWidth: 2,
+      rx: 4, ry: 4, customName: 'Photo Placeholder',
+    }));
+
+    c.add(new fabric.IText('PHOTO', {
+      left: width / 2, top: 140, originX: 'center',
+      fontSize: 12, fill: '#9ca3af', customName: 'Photo Text',
+    }));
+
+    // Employee details
+    c.add(new fabric.IText('Robert Anderson', {
+      left: width / 2, top: 230, originX: 'center',
+      fontSize: 18, fontWeight: 'bold',
+      fontFamily: 'Arial, sans-serif', fill: colors.primary, customName: 'Employee Name',
+    }));
+
+    c.add(new fabric.IText('Senior Software Engineer', {
+      left: width / 2, top: 255, originX: 'center',
+      fontSize: 12, fontFamily: 'Arial, sans-serif', fill: colors.text, customName: 'Designation',
+    }));
+
+    c.add(new fabric.IText('Engineering Department', {
+      left: width / 2, top: 275, originX: 'center',
+      fontSize: 11, fontFamily: 'Arial, sans-serif', fill: colors.secondary, customName: 'Department',
+    }));
+
+    c.add(new fabric.IText('ID: EMP-2024-0042', {
+      left: width / 2, top: 300, originX: 'center',
+      fontSize: 14, fontFamily: 'Arial, sans-serif', fontWeight: 'bold',
+      fill: colors.primary, customName: 'Pass ID',
+    }));
+
+    // Access level indicator
+    c.add(new fabric.Rect({
+      left: width / 2 - 60, top: 330, width: 120, height: 25,
+      fill: '#ef4444', rx: 12, ry: 12, customName: 'Access Level Badge',
+    }));
+
+    c.add(new fabric.IText('LEVEL 3 ACCESS', {
+      left: width / 2, top: 336, originX: 'center',
+      fontSize: 10, fontWeight: 'bold',
+      fontFamily: 'Arial, sans-serif', fill: '#ffffff', customName: 'Access Level',
+    }));
+
+    // Validity
+    c.add(new fabric.IText('Valid: Jan 2026 - Jan 2027', {
+      left: width / 2, top: 370, originX: 'center',
+      fontSize: 10, fontFamily: 'Arial, sans-serif', fill: colors.text, customName: 'Validity',
+    }));
+
+    // Footer stripe
+    c.add(new fabric.Rect({
+      left: 0, top: height - 40, width: width, height: 40,
+      fill: colors.secondary, selectable: false, customName: 'Footer Bar',
+    }));
   };
 
   // Add elements
@@ -637,11 +804,14 @@ const WYSIWYGEditor = ({ template, documentType, documentId, onSave, onExport })
     onExport?.('png', dataUrl);
   };
 
-  // Property updates
+  // Property updates - force state update to reflect changes in UI
   const updateProperty = (prop, value) => {
     if (!activeObject || !canvas) return;
     activeObject.set(prop, value);
     canvas.renderAll();
+    // Force React to re-render by creating a new reference
+    setActiveObject({ ...activeObject, [prop]: value });
+    saveHistory(canvas);
   };
 
   // Check if active object is locked

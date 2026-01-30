@@ -11,8 +11,11 @@ import {
   HiRefresh,
   HiDownload,
   HiX,
-  HiExternalLink
+  HiExternalLink,
+  HiTrash,
+  HiExclamation
 } from 'react-icons/hi';
+import { toast } from 'react-hot-toast';
 import api from '../../../services/api';
 
 const MyCertificates = () => {
@@ -21,6 +24,8 @@ const MyCertificates = () => {
   const [loading, setLoading] = useState(true);
   const [previewModal, setPreviewModal] = useState(null);
   const [qrModal, setQrModal] = useState(null);
+  const [deleteModal, setDeleteModal] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const fetchCertificates = async () => {
     setLoading(true);
@@ -99,6 +104,26 @@ const MyCertificates = () => {
 
   const openQrModal = (cert) => {
     setQrModal(cert);
+  };
+
+  const handleDelete = async () => {
+    if (!deleteModal) return;
+    
+    setDeleting(true);
+    try {
+      const result = await api.deleteCertificate(deleteModal.certificateId);
+      if (result.success) {
+        toast.success('Document deleted successfully');
+        setCertificates(prev => prev.filter(c => c.certificateId !== deleteModal.certificateId));
+        setDeleteModal(null);
+      } else {
+        toast.error(result.message || 'Failed to delete document');
+      }
+    } catch (error) {
+      toast.error('Failed to delete document');
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -227,6 +252,16 @@ const MyCertificates = () => {
                     <HiDownload className="w-5 h-5" />
                   </button>
 
+                  {/* Delete Button */}
+                  <button 
+                    onClick={() => setDeleteModal(cert)}
+                    className="p-2.5 rounded-lg bg-white/5 text-gray-400 hover:text-red-400 
+                      hover:bg-red-500/10 transition-all" 
+                    title="Delete"
+                  >
+                    <HiTrash className="w-5 h-5" />
+                  </button>
+
                   {/* View Details */}
                   <Link
                     to={`/dashboard/certificates/${cert.certificateId}`}
@@ -309,6 +344,39 @@ const MyCertificates = () => {
                     alt={previewModal.title}
                     className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
                   />
+                ) : previewModal.filePath && previewModal.fileType ? (
+                  // Render uploaded file preview based on type
+                  previewModal.fileType === 'application/pdf' ? (
+                    <iframe
+                      src={api.getPreviewUrl(previewModal.certificateId)}
+                      className="w-full h-[70vh] rounded-lg"
+                      title={previewModal.title}
+                    />
+                  ) : previewModal.fileType?.startsWith('image/') ? (
+                    <img 
+                      src={api.getPreviewUrl(previewModal.certificateId)} 
+                      alt={previewModal.title}
+                      className="max-w-full max-h-full object-contain rounded-lg shadow-2xl"
+                    />
+                  ) : previewModal.fileType === 'text/plain' ? (
+                    <iframe
+                      src={api.getPreviewUrl(previewModal.certificateId)}
+                      className="w-full h-[70vh] rounded-lg bg-white"
+                      title={previewModal.title}
+                    />
+                  ) : (
+                    <div className="text-center py-20">
+                      <HiDocumentText className="w-24 h-24 text-gray-600 mx-auto mb-4" />
+                      <p className="text-gray-400">Preview not available for this file type</p>
+                      <p className="text-gray-500 text-sm mt-2">{previewModal.fileType}</p>
+                      <button
+                        onClick={() => handleDownload(previewModal)}
+                        className="mt-4 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors"
+                      >
+                        Download to View
+                      </button>
+                    </div>
+                  )
                 ) : (
                   <div className="text-center py-20">
                     <HiDocumentText className="w-24 h-24 text-gray-600 mx-auto mb-4" />
@@ -386,6 +454,75 @@ const MyCertificates = () => {
                   <HiExternalLink className="w-4 h-4" />
                   Open Verification Page
                 </a>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete Confirmation Modal */}
+      <AnimatePresence>
+        {deleteModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4"
+            onClick={() => !deleting && setDeleteModal(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              className="bg-dark-200 rounded-2xl max-w-md w-full p-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-4 mb-4">
+                <div className="w-12 h-12 rounded-full bg-red-500/20 flex items-center justify-center">
+                  <HiExclamation className="w-6 h-6 text-red-400" />
+                </div>
+                <div>
+                  <h3 className="text-white font-semibold text-lg">Delete Document</h3>
+                  <p className="text-gray-400 text-sm">This action cannot be undone</p>
+                </div>
+              </div>
+
+              <div className="bg-dark-100 rounded-lg p-4 mb-6">
+                <p className="text-white font-medium truncate">{deleteModal.title}</p>
+                <p className="text-gray-500 text-sm font-mono">{deleteModal.certificateId}</p>
+              </div>
+
+              <p className="text-gray-400 text-sm mb-6">
+                Are you sure you want to permanently delete this document? This will remove it from the system and it cannot be recovered.
+              </p>
+
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setDeleteModal(null)}
+                  disabled={deleting}
+                  className="flex-1 px-4 py-3 rounded-xl bg-white/5 text-white hover:bg-white/10 
+                    transition-colors disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleDelete}
+                  disabled={deleting}
+                  className="flex-1 px-4 py-3 rounded-xl bg-red-500 text-white hover:bg-red-600 
+                    transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                >
+                  {deleting ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      Deleting...
+                    </>
+                  ) : (
+                    <>
+                      <HiTrash className="w-4 h-4" />
+                      Delete
+                    </>
+                  )}
+                </button>
               </div>
             </motion.div>
           </motion.div>

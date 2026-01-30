@@ -20,7 +20,7 @@ const userSchema = new mongoose.Schema({
   },
   role: {
     type: String,
-    enum: ['user', 'institution', 'verifier', 'admin'],
+    enum: ['user', 'university', 'company', 'verifier', 'admin', 'institution'],
     default: 'user',
   },
   organization: {
@@ -53,6 +53,19 @@ const userSchema = new mongoose.Schema({
     type: String,
     trim: true,
   },
+  // Two-Factor Authentication
+  twoFactorEnabled: {
+    type: Boolean,
+    default: false,
+  },
+  twoFactorSecret: {
+    type: String,
+    select: false,  // Don't return by default
+  },
+  twoFactorBackupCodes: [{
+    code: String,
+    used: { type: Boolean, default: false }
+  }],
   status: {
     type: String,
     enum: ['active', 'suspended'],
@@ -65,6 +78,47 @@ const userSchema = new mongoose.Schema({
   lastLogin: {
     type: Date,
   },
+  // Dashboard customization
+  dashboardWidgets: [{
+    id: String,
+    type: String,
+    title: String,
+    position: {
+      x: Number,
+      y: Number,
+      w: Number,
+      h: Number
+    },
+    visible: { type: Boolean, default: true },
+    settings: mongoose.Schema.Types.Mixed
+  }],
+  // User preferences
+  preferences: {
+    theme: { type: String, enum: ['light', 'dark', 'system'], default: 'system' },
+    colorScheme: { type: String, default: 'default' },
+    emailNotifications: { type: Boolean, default: true },
+    pushNotifications: { type: Boolean, default: false },
+    language: { type: String, default: 'en' }
+  },
+  // Legal & Compliance (GDPR/DPDP Act)
+  consent: {
+    termsAccepted: { type: Boolean, default: false },
+    termsAcceptedAt: { type: Date },
+    privacyPolicyAccepted: { type: Boolean, default: false },
+    privacyPolicyAcceptedAt: { type: Date },
+    dataProcessingConsent: { type: Boolean, default: false },
+    dataProcessingConsentAt: { type: Date },
+    marketingConsent: { type: Boolean, default: false },
+    marketingConsentAt: { type: Date },
+    consentVersion: { type: String, default: '1.0' }
+  },
+  dataRetention: {
+    requestedDeletion: { type: Boolean, default: false },
+    deletionRequestedAt: { type: Date },
+    dataExportRequested: { type: Boolean, default: false },
+    dataExportRequestedAt: { type: Date },
+    lastDataExport: { type: Date }
+  }
 });
 
 // Hash password before saving

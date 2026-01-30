@@ -99,6 +99,56 @@ const certificateSchema = new mongoose.Schema({
   lastVerifiedAt: Date,
   lastFullAccessAt: Date,
   
+  // Policy-Based Field Visibility Control
+  fieldVisibility: {
+    // Which fields are visible during verification (public view)
+    publicFields: {
+      type: [String],
+      default: ['documentType', 'holderName', 'issuingAuthority', 'issueDate', 'status']
+    },
+    // Which fields require access key to view
+    protectedFields: {
+      type: [String],
+      default: ['documentNumber', 'qualification', 'grade', 'validUntil']
+    },
+    // Which fields are hidden (only owner/admin can see)
+    privateFields: {
+      type: [String],
+      default: ['fullDetails', 'rawText']
+    },
+    // Custom visibility rules per role
+    roleVisibility: {
+      verifier: { type: [String], default: ['publicFields', 'protectedFields'] },
+      university: { type: [String], default: ['publicFields', 'protectedFields'] },
+      company: { type: [String], default: ['publicFields'] },
+      user: { type: [String], default: ['publicFields'] },
+    },
+  },
+  
+  // Revocation status
+  status: {
+    type: String,
+    enum: ['active', 'revoked', 'expired', 'superseded'],
+    default: 'active',
+  },
+  revokedAt: Date,
+  revokedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+  },
+  revocationReason: String,
+  supersededBy: String, // Certificate ID of replacement document
+  
+  // Version tracking
+  currentVersion: {
+    type: Number,
+    default: 1
+  },
+  versionCount: {
+    type: Number,
+    default: 1
+  },
+  
   // Document issuer tracking
   issuedBy: {
     type: mongoose.Schema.Types.ObjectId,

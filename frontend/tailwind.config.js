@@ -4,6 +4,7 @@ export default {
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
+  darkMode: 'class',
   theme: {
     extend: {
       colors: {
@@ -33,9 +34,16 @@ export default {
           900: '#064e3b',
         },
         dark: {
+          50: '#f8fafc',
           100: '#1e293b',
           200: '#0f172a',
           300: '#020617',
+          400: '#334155',
+          500: '#475569',
+          600: '#64748b',
+          700: '#94a3b8',
+          800: '#cbd5e1',
+          900: '#e2e8f0',
         }
       },
       fontFamily: {

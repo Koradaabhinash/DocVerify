@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import api from '../../services/api';
 
 const AuthCallback = () => {
   const navigate = useNavigate();
@@ -21,14 +22,13 @@ const AuthCallback = () => {
       try {
         const user = JSON.parse(decodeURIComponent(userParam));
         
-        // Store auth data
-        localStorage.setItem('token', token);
-        localStorage.setItem('user', JSON.stringify(user));
+        // Store auth data using multi-account system
+        api.storeOAuthLogin(token, user);
         
         toast.success(`Welcome, ${user.name}!`);
         
         // Navigate based on role
-        if (user.role === 'admin') {
+        if (user.role === 'admin' || user.role === 'institution') {
           navigate('/admin');
         } else if (user.role === 'verifier') {
           navigate('/verifier');

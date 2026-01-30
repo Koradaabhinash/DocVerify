@@ -58,16 +58,29 @@ const Analytics = () => {
     setLoading(true);
     try {
       const [statsResult, certsResult, detailedResult] = await Promise.all([
-        api.getStats(),
-        api.getCertificates(),
+        api.getStats().catch(err => ({ success: false, error: err.message })),
+        api.getCertificates().catch(err => ({ success: false, error: err.message })),
         api.getDetailedAnalytics().catch(() => null),
       ]);
       
-      if (statsResult.success) {
+      if (statsResult?.success) {
         setStats(statsResult.data);
+      } else {
+        // Set default empty stats so charts don't break
+        setStats({
+          totalCertificates: 0,
+          totalUsers: 0,
+          totalVerifications: 0,
+          totalFullAccess: 0,
+          totalDownloads: 0,
+          recentCertificates: 0,
+          statusCounts: {},
+          monthlyData: [],
+          typeDistribution: []
+        });
       }
       
-      if (certsResult.success) {
+      if (certsResult?.success) {
         setRecentCertificates(certsResult.data.slice(0, 5));
       }
 

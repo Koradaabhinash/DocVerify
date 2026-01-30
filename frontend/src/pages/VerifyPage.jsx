@@ -23,7 +23,8 @@ import {
   HiCamera,
   HiUpload,
   HiPhotograph,
-  HiSwitchHorizontal
+  HiSwitchHorizontal,
+  HiKey
 } from 'react-icons/hi';
 import api from '../services/api';
 import Logo from '../components/Logo';
@@ -555,7 +556,22 @@ const VerifyPage = () => {
                     </div>
                     <div>
                       <p className="text-gray-500 text-sm">Issued To</p>
-                      <p className="text-white">{result.certificate.recipientName || result.certificate.recipientEmail || 'N/A'}</p>
+                      <p className="text-white">
+                        {result.certificate.verificationSummary?.holderName || 
+                         result.certificate.recipientName || 
+                         result.certificate.recipientEmail || 'N/A'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-gray-500 text-sm">Status</p>
+                      <p className={`font-medium ${
+                        result.certificate.status === 'active' ? 'text-green-400' :
+                        result.certificate.status === 'revoked' ? 'text-red-400' :
+                        result.certificate.status === 'expired' ? 'text-yellow-400' :
+                        'text-gray-400'
+                      }`}>
+                        {result.certificate.status?.toUpperCase() || 'ACTIVE'}
+                      </p>
                     </div>
                   </div>
                   
@@ -573,6 +589,12 @@ const VerifyPage = () => {
                       </p>
                     </div>
                     <div>
+                      <p className="text-gray-500 text-sm">Issuing Authority</p>
+                      <p className="text-white">
+                        {result.certificate.verificationSummary?.issuingAuthority || 'N/A'}
+                      </p>
+                    </div>
+                    <div>
                       <p className="text-gray-500 text-sm">Document Hash</p>
                       <p className="text-white font-mono text-sm break-all">
                         {result.certificate.documentHash?.slice(0, 32)}...
@@ -586,6 +608,54 @@ const VerifyPage = () => {
                     )}
                   </div>
                 </div>
+
+                {/* Extracted Fields from AI */}
+                {result.certificate.fields && Object.keys(result.certificate.fields).length > 0 && (
+                  <div className="mt-6 pt-6 border-t border-white/10">
+                    <h4 className="text-white font-medium mb-4 flex items-center gap-2">
+                      <HiFingerPrint className="w-4 h-4 text-accent-400" />
+                      Extracted Document Fields
+                    </h4>
+                    <div className="grid md:grid-cols-2 gap-4">
+                      {Object.entries(result.certificate.fields).map(([key, value]) => (
+                        <div key={key} className="bg-white/5 rounded-lg p-3">
+                          <p className="text-gray-500 text-xs capitalize">{key.replace(/([A-Z])/g, ' $1').trim()}</p>
+                          <p className="text-white text-sm">{value || 'N/A'}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Verification Summary */}
+                {result.certificate.verificationSummary && (
+                  <div className="mt-6 pt-6 border-t border-white/10">
+                    <h4 className="text-white font-medium mb-4 flex items-center gap-2">
+                      <HiShieldCheck className="w-4 h-4 text-primary-400" />
+                      Verification Summary
+                    </h4>
+                    <div className="grid md:grid-cols-2 gap-4">
+                      {Object.entries(result.certificate.verificationSummary)
+                        .filter(([_, value]) => value && value !== 'Not detected' && value !== 'Not specified')
+                        .map(([key, value]) => (
+                          <div key={key} className="bg-white/5 rounded-lg p-3">
+                            <p className="text-gray-500 text-xs capitalize">{key.replace(/([A-Z])/g, ' $1').trim()}</p>
+                            <p className="text-white text-sm">{value}</p>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Note about hidden fields */}
+                {result.certificate.hasMoreFields && (
+                  <div className="mt-4 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-lg">
+                    <p className="text-yellow-400 text-sm flex items-center gap-2">
+                      <HiKey className="w-4 h-4" />
+                      Some fields are protected. Enter the access key for full details.
+                    </p>
+                  </div>
+                )}
 
                 {/* Preview if available */}
                 {result.certificate.previewUrl && (

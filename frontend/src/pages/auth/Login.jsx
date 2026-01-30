@@ -39,11 +39,18 @@ const Login = () => {
       const result = await api.login(formData.email, formData.password);
 
       if (result.success) {
+        // Check if 2FA is required
+        if (result.requires2FA) {
+          toast.success('Please enter your 2FA code');
+          navigate('/login/2fa', { state: { email: formData.email } });
+          return;
+        }
+        
         toast.success('Welcome back!');
         const user = result.data.user;
 
         // Navigate based on role
-        if (user.role === 'admin') {
+        if (user.role === 'admin' || user.role === 'institution') {
           navigate('/admin');
         } else if (user.role === 'verifier') {
           navigate('/verifier');

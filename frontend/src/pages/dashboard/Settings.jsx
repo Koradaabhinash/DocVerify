@@ -61,9 +61,19 @@ const Settings = ({ userRole = 'user' }) => {
     dateFormat: 'MM/DD/YYYY',
   });
 
+  // System settings state (admin only)
+  const [systemSettings, setSystemSettings] = useState({
+    maintenanceMode: false,
+    publicRegistration: true,
+    emailVerificationRequired: true,
+  });
+
   useEffect(() => {
     fetchUserData();
-  }, []);
+    if (userRole === 'admin') {
+      fetchSystemSettings();
+    }
+  }, [userRole]);
 
   const fetchUserData = async () => {
     try {
@@ -83,6 +93,44 @@ const Settings = ({ userRole = 'user' }) => {
       }
     } catch (error) {
       console.error('Error fetching user data:', error);
+    }
+  };
+
+  const fetchSystemSettings = async () => {
+    try {
+      const response = await api.getSystemSettings();
+      if (response.success && response.settings) {
+        setSystemSettings({
+          maintenanceMode: response.settings.maintenanceMode || false,
+          publicRegistration: response.settings.publicRegistration !== false,
+          emailVerificationRequired: response.settings.emailVerificationRequired !== false,
+        });
+      }
+    } catch (error) {
+      console.error('Error fetching system settings:', error);
+    }
+  };
+
+  const handleSystemSettingToggle = async (setting) => {
+    const newValue = !systemSettings[setting];
+    const newSettings = { ...systemSettings, [setting]: newValue };
+    
+    // Optimistically update UI
+    setSystemSettings(newSettings);
+    
+    try {
+      const response = await api.updateSystemSettings({ [setting]: newValue });
+      if (response.success) {
+        toast.success(`${setting.replace(/([A-Z])/g, ' $1').trim()} ${newValue ? 'enabled' : 'disabled'}`);
+      } else {
+        // Revert on failure
+        setSystemSettings(systemSettings);
+        toast.error(response.message || 'Failed to update setting');
+      }
+    } catch (error) {
+      // Revert on error
+      setSystemSettings(systemSettings);
+      toast.error('Failed to update setting');
     }
   };
 
@@ -503,8 +551,11 @@ const Settings = ({ userRole = 'user' }) => {
                       <p className="text-white font-medium">Maintenance Mode</p>
                       <p className="text-gray-400 text-sm">Temporarily disable access for non-admins</p>
                     </div>
-                    <button className="relative w-14 h-8 rounded-full transition-colors bg-gray-600">
-                      <div className="absolute w-6 h-6 bg-white rounded-full top-1 left-1" />
+                    <button 
+                      onClick={() => handleSystemSettingToggle('maintenanceMode')}
+                      className={`relative w-14 h-8 rounded-full transition-colors ${systemSettings.maintenanceMode ? 'bg-primary-500' : 'bg-gray-600'}`}
+                    >
+                      <div className={`absolute w-6 h-6 bg-white rounded-full top-1 transition-all ${systemSettings.maintenanceMode ? 'left-7' : 'left-1'}`} />
                     </button>
                   </div>
                   <div className="flex items-center justify-between p-4 bg-dark-300 rounded-xl border border-white/10">
@@ -512,8 +563,11 @@ const Settings = ({ userRole = 'user' }) => {
                       <p className="text-white font-medium">Public Registration</p>
                       <p className="text-gray-400 text-sm">Allow new users to register</p>
                     </div>
-                    <button className="relative w-14 h-8 rounded-full transition-colors bg-primary-500">
-                      <div className="absolute w-6 h-6 bg-white rounded-full top-1 left-7" />
+                    <button 
+                      onClick={() => handleSystemSettingToggle('publicRegistration')}
+                      className={`relative w-14 h-8 rounded-full transition-colors ${systemSettings.publicRegistration ? 'bg-primary-500' : 'bg-gray-600'}`}
+                    >
+                      <div className={`absolute w-6 h-6 bg-white rounded-full top-1 transition-all ${systemSettings.publicRegistration ? 'left-7' : 'left-1'}`} />
                     </button>
                   </div>
                   <div className="flex items-center justify-between p-4 bg-dark-300 rounded-xl border border-white/10">
@@ -521,8 +575,11 @@ const Settings = ({ userRole = 'user' }) => {
                       <p className="text-white font-medium">Email Verification Required</p>
                       <p className="text-gray-400 text-sm">Require email verification for new accounts</p>
                     </div>
-                    <button className="relative w-14 h-8 rounded-full transition-colors bg-primary-500">
-                      <div className="absolute w-6 h-6 bg-white rounded-full top-1 left-7" />
+                    <button 
+                      onClick={() => handleSystemSettingToggle('emailVerificationRequired')}
+                      className={`relative w-14 h-8 rounded-full transition-colors ${systemSettings.emailVerificationRequired ? 'bg-primary-500' : 'bg-gray-600'}`}
+                    >
+                      <div className={`absolute w-6 h-6 bg-white rounded-full top-1 transition-all ${systemSettings.emailVerificationRequired ? 'left-7' : 'left-1'}`} />
                     </button>
                   </div>
                 </div>

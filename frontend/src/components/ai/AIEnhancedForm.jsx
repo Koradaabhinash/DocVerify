@@ -187,36 +187,53 @@ export const AIDocumentUploader = ({
     setIsExtracting(true);
 
     try {
-      // Read file as text/base64 for AI processing
-      const reader = new FileReader();
+      // For text files, read content directly. For PDFs/images, upload first.
+      const isTextFile = uploadedFile.type.includes('text') || uploadedFile.name.endsWith('.txt');
       
-      reader.onload = async () => {
+      if (isTextFile) {
+        // Text files: Read content and extract
+        const reader = new FileReader();
+        reader.onload = async () => {
+          try {
+            const content = reader.result;
+            const result = await api.aiExtract(
+              content.substring(0, 10000),
+              documentType
+            );
+
+            if (result.success) {
+              processExtractionResult(result.data);
+            } else {
+              throw new Error(result.message || 'Extraction failed');
+            }
+          } catch (err) {
+            setError(err.message);
+          } finally {
+            setIsExtracting(false);
+          }
+        };
+        reader.onerror = () => {
+          setError('Failed to read file');
+          setIsExtracting(false);
+        };
+        reader.readAsText(uploadedFile);
+      } else {
+        // PDFs/images: Upload first, then extract using file path
         try {
-          // Try to extract text if it's a text file
-          const content = reader.result;
+          const uploadResult = await api.upload(uploadedFile);
           
+          if (!uploadResult.success) {
+            throw new Error(uploadResult.message || 'Upload failed');
+          }
+
           const result = await api.aiExtract(
-            content.substring(0, 10000), // Limit content size
-            documentType
+            null,
+            documentType,
+            uploadResult.data.filePath
           );
 
           if (result.success) {
-            setExtractedData(result.data);
-            
-            if (onDocumentTypeDetected && result.data.schema) {
-              onDocumentTypeDetected(result.data.schema);
-            }
-            
-            if (onFieldsExtracted && result.data.fields) {
-              // Convert fields object to form data
-              const formData = {};
-              Object.entries(result.data.fields).forEach(([key, field]) => {
-                if (field.value) {
-                  formData[key] = field.value;
-                }
-              });
-              onFieldsExtracted(formData);
-            }
+            processExtractionResult(result.data);
           } else {
             throw new Error(result.message || 'Extraction failed');
           }
@@ -225,22 +242,29 @@ export const AIDocumentUploader = ({
         } finally {
           setIsExtracting(false);
         }
-      };
-
-      reader.onerror = () => {
-        setError('Failed to read file');
-        setIsExtracting(false);
-      };
-
-      // Read as text for documents
-      if (uploadedFile.type.includes('text') || uploadedFile.name.endsWith('.txt')) {
-        reader.readAsText(uploadedFile);
-      } else {
-        reader.readAsDataURL(uploadedFile);
       }
     } catch (err) {
       setError(err.message);
       setIsExtracting(false);
+    }
+  };
+
+  const processExtractionResult = (data) => {
+    setExtractedData(data);
+    
+    if (onDocumentTypeDetected && data.schema) {
+      onDocumentTypeDetected(data.schema);
+    }
+    
+    if (onFieldsExtracted && data.fields) {
+      // Convert fields object to form data
+      const formData = {};
+      Object.entries(data.fields).forEach(([key, field]) => {
+        if (field.value) {
+          formData[key] = field.value;
+        }
+      });
+      onFieldsExtracted(formData);
     }
   };
 

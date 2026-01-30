@@ -1,9 +1,42 @@
-import { createContext, useContext, useEffect, useCallback, useState } from 'react';
+import { createContext, useContext, useEffect, useCallback, useState, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import api from '../services/api';
 
 const AuthContext = createContext(null);
+
+// Permission definitions (mirror of backend)
+const permissionsByRole = {
+  admin: [
+    'manage_users',
+    'manage_certificates',
+    'manage_settings',
+    'view_analytics',
+    'revoke_certificates',
+    'reinstate_certificates',
+    'reissue_certificates',
+    'delete_any_certificate',
+    'issue_certificates',
+    'verify_certificates',
+    'bulk_operations'
+  ],
+  institution: [
+    'issue_certificates',
+    'manage_own_certificates',
+    'view_own_analytics',
+    'verify_certificates',
+    'bulk_operations'
+  ],
+  verifier: [
+    'verify_certificates',
+    'view_verification_history'
+  ],
+  user: [
+    'upload_documents',
+    'manage_own_documents',
+    'verify_certificates'
+  ]
+};
 
 /**
  * AuthProvider - Handles session management and auto-logout
@@ -104,11 +137,16 @@ export const AuthProvider = ({ children }) => {
   const switchAccount = useCallback((accountId) => {
     if (api.switchAccount(accountId)) {
       setIsAuthenticated(true);
-      setUser(api.getCurrentUser());
+      const currentUser = api.getCurrentUser();
+      setUser(currentUser);
       setAccounts(api.getStoredAccounts());
       toast.success('Switched account successfully');
-      // Redirect to dashboard
-      navigate('/dashboard');
+      // Redirect based on role
+      if (currentUser?.role === 'admin' || currentUser?.role === 'institution') {
+        navigate('/admin');
+      } else {
+        navigate('/dashboard');
+      }
     } else {
       toast.error('Failed to switch account');
     }
@@ -126,6 +164,33 @@ export const AuthProvider = ({ children }) => {
     toast.success('Account removed');
   }, []);
 
+  // Get user's permissions based on role
+  const permissions = useMemo(() => {
+    if (!user?.role) return [];
+    return permissionsByRole[user.role] || [];
+  }, [user?.role]);
+
+  // Check if user has a specific permission
+  const hasPermission = useCallback((permission) => {
+    return permissions.includes(permission);
+  }, [permissions]);
+
+  // Check if user has any of the specified permissions
+  const hasAnyPermission = useCallback((permissionList) => {
+    return permissionList.some(p => permissions.includes(p));
+  }, [permissions]);
+
+  // Check if user has all of the specified permissions
+  const hasAllPermissions = useCallback((permissionList) => {
+    return permissionList.every(p => permissions.includes(p));
+  }, [permissions]);
+
+  // Check if user is admin
+  const isAdmin = useMemo(() => user?.role === 'admin', [user?.role]);
+
+  // Check if user is institution
+  const isInstitution = useMemo(() => user?.role === 'institution', [user?.role]);
+
   const value = {
     isAuthenticated,
     user,
@@ -137,6 +202,13 @@ export const AuthProvider = ({ children }) => {
     removeAccount,
     checkSession,
     getSessionTimeRemaining: api.getSessionTimeRemaining,
+    // Permission helpers
+    permissions,
+    hasPermission,
+    hasAnyPermission,
+    hasAllPermissions,
+    isAdmin,
+    isInstitution,
   };
 
   return (

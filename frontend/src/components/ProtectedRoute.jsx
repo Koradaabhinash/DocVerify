@@ -1,10 +1,22 @@
 import { Navigate, useLocation } from 'react-router-dom';
-import api from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
 
-const ProtectedRoute = ({ children, allowedRoles = [] }) => {
+/**
+ * ProtectedRoute - Role and permission-based route protection
+ * 
+ * @param {ReactNode} children - Child components to render
+ * @param {string[]} allowedRoles - Array of roles allowed to access this route
+ * @param {string[]} requiredPermissions - Array of permissions required (user must have ALL)
+ * @param {string[]} anyPermissions - Array of permissions (user must have at least ONE)
+ */
+const ProtectedRoute = ({ 
+  children, 
+  allowedRoles = [], 
+  requiredPermissions = [],
+  anyPermissions = []
+}) => {
   const location = useLocation();
-  const isAuthenticated = api.isAuthenticated();
-  const user = api.getCurrentUser();
+  const { isAuthenticated, user, hasPermission, hasAnyPermission, hasAllPermissions } = useAuth();
 
   // Not logged in - redirect to login
   if (!isAuthenticated) {
@@ -19,6 +31,16 @@ const ProtectedRoute = ({ children, allowedRoles = [] }) => {
     } else {
       return <Navigate to="/dashboard" replace />;
     }
+  }
+
+  // Check required permissions (must have ALL)
+  if (requiredPermissions.length > 0 && !hasAllPermissions(requiredPermissions)) {
+    return <Navigate to="/dashboard" state={{ error: 'Insufficient permissions' }} replace />;
+  }
+
+  // Check any permissions (must have at least ONE)
+  if (anyPermissions.length > 0 && !hasAnyPermission(anyPermissions)) {
+    return <Navigate to="/dashboard" state={{ error: 'Insufficient permissions' }} replace />;
   }
 
   return children;

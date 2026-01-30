@@ -5,14 +5,15 @@ import { useLocation } from 'react-router-dom';
 import GlobalBackground from './components/animations/GlobalBackground/GlobalBackground';
 import TargetCursor from './components/animations/TargetCursor/TargetCursor';
 import { AuthProvider } from './contexts/AuthContext';
+import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import './components/animations/GlobalBackground/GlobalBackground.css';
 
 // Loading fallback component
 const PageLoader = () => (
-  <div className="min-h-screen flex items-center justify-center">
+  <div className="min-h-screen flex items-center justify-center bg-white dark:bg-dark-200">
     <div className="text-center glass-container p-8 rounded-2xl">
       <div className="w-12 h-12 border-4 border-primary-600/30 border-t-primary-600 rounded-full animate-spin mx-auto mb-4"></div>
-      <p className="text-gray-300">Loading...</p>
+      <p className="text-gray-600 dark:text-gray-300">Loading...</p>
     </div>
   </div>
 );
@@ -124,6 +125,7 @@ function AppContent() {
             }>
               <Route index element={<MyCertificates />} />
               <Route path="create" element={<SelectTemplate />} />
+              <Route path="issue" element={<IssueDocument />} />
               <Route path="bulk-issue" element={<BulkIssuance />} />
               <Route path="upload" element={<UploadCertificate />} />
               <Route path="certificates" element={<MyCertificates />} />
@@ -140,6 +142,7 @@ function AppContent() {
             }>
               <Route index element={<Analytics />} />
               <Route path="analytics" element={<Analytics />} />
+              <Route path="create" element={<SelectTemplate />} />
               <Route path="issue" element={<IssueDocument />} />
               <Route path="bulk-issue" element={<BulkIssuance />} />
               <Route path="manage" element={<ManageCertificates />} />
@@ -155,9 +158,11 @@ function AppContent() {
 
 function App() {
   return (
-    <Router>
-      <AppContent />
-    </Router>
+    <ThemeProvider>
+      <Router>
+        <AppContent />
+      </Router>
+    </ThemeProvider>
   );
 }
 

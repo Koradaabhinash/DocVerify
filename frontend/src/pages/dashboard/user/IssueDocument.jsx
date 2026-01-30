@@ -13,7 +13,8 @@ import {
   HiQrcode,
   HiViewGrid,
   HiPhotograph,
-  HiLightningBolt
+  HiLightningBolt,
+  HiKey
 } from 'react-icons/hi';
 import { toast } from 'react-hot-toast';
 import QRCode from 'qrcode';
@@ -24,6 +25,7 @@ import {
   DOCUMENT_TYPE_LABELS,
   getTemplatesByType,
   getFieldsByType,
+  getDefaultFormData,
 } from '../../../data/documentTemplates';
 import { AIDocumentUploader, AIFormHelper } from '../../../components/ai';
 import { GasEstimator } from '../../../components/blockchain';
@@ -50,6 +52,7 @@ const IssueDocument = () => {
     { type: DOCUMENT_TYPES.STUDENT_ID, icon: HiIdentification, label: 'Student ID Card', description: 'Create student identification cards with photo and details' },
     { type: DOCUMENT_TYPES.BILL, icon: HiCurrencyDollar, label: 'Bill / Invoice', description: 'Generate professional bills and invoices for transactions' },
     { type: DOCUMENT_TYPES.CERTIFICATE, icon: HiAcademicCap, label: 'Certificate', description: 'Issue certificates for achievements, courses, and awards' },
+    { type: DOCUMENT_TYPES.ACCESS_PASS, icon: HiKey, label: 'Access Pass', description: 'Create access passes for employees, visitors, and contractors' },
   ];
 
   const templates = documentType ? getTemplatesByType(documentType) : [];
@@ -75,8 +78,18 @@ const IssueDocument = () => {
   const handleTypeSelect = (type) => {
     setDocumentType(type);
     setSelectedTemplate(null);
-    setFormData({});
-    setItems([{ description: '', quantity: 1, price: 0 }]);
+    // Load default sample data for the selected document type
+    setFormData(getDefaultFormData(type));
+    // Reset items with sample data for bills
+    if (type === DOCUMENT_TYPES.BILL) {
+      setItems([
+        { description: 'Web Development Services', quantity: 10, price: 150 },
+        { description: 'UI/UX Design', quantity: 5, price: 200 },
+        { description: 'Server Maintenance', quantity: 1, price: 500 },
+      ]);
+    } else {
+      setItems([{ description: '', quantity: 1, price: 0 }]);
+    }
   };
 
   const handleTemplateSelect = (template) => {

@@ -3,6 +3,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { HiMenu, HiX, HiShieldCheck, HiUpload, HiCollection, HiCog, HiLogout, HiViewGrid, HiUser, HiSwitchHorizontal } from 'react-icons/hi';
 import Logo from './Logo';
+import NotificationBell from './NotificationBell';
+import { ThemeToggle } from './ThemeToggle';
 import api from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -64,6 +66,22 @@ const Navbar = () => {
     { name: 'Security', href: '#security' },
   ];
 
+  // Smooth scroll handler for anchor links
+  const handleAnchorClick = (e, href) => {
+    e.preventDefault();
+    const targetId = href.replace('#', '');
+    const element = document.getElementById(targetId);
+    if (element) {
+      const navbarHeight = 80; // Account for fixed navbar
+      const elementPosition = element.getBoundingClientRect().top + window.pageYOffset;
+      window.scrollTo({
+        top: elementPosition - navbarHeight,
+        behavior: 'smooth'
+      });
+    }
+    setIsMobileMenuOpen(false);
+  };
+
   // Main app nav links
   const appLinks = [
     { name: 'Verify', href: '/verify', icon: HiShieldCheck },
@@ -102,7 +120,8 @@ const Navbar = () => {
                 <a
                   key={link.name}
                   href={link.href}
-                  className="text-gray-300 hover:text-white transition-colors duration-300 text-sm font-medium px-4 py-2 rounded-lg hover:bg-white/5"
+                  onClick={(e) => handleAnchorClick(e, link.href)}
+                  className="text-gray-300 hover:text-white transition-colors duration-300 text-sm font-medium px-4 py-2 rounded-lg hover:bg-white/5 cursor-pointer"
                 >
                   {link.name}
                 </a>
@@ -139,7 +158,15 @@ const Navbar = () => {
             
             {isAuthenticated ? (
               // Logged-in user menu
-              <div className="relative">
+              <div className="flex items-center gap-2">
+                {/* Theme Toggle */}
+                <ThemeToggle className="text-gray-300 hover:text-white" />
+                
+                {/* Notification Bell */}
+                <NotificationBell />
+                
+                {/* User Menu */}
+                <div className="relative">
                 <button
                   onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
                   className="flex items-center gap-2 px-2 py-1.5 rounded-xl hover:bg-white/5 transition-all"
@@ -242,6 +269,7 @@ const Navbar = () => {
                   )}
                 </AnimatePresence>
               </div>
+              </div>
             ) : (
               // Not logged in - show auth buttons
               <>
@@ -329,8 +357,8 @@ const Navbar = () => {
                       <a
                         key={link.name}
                         href={link.href}
-                        onClick={() => setIsMobileMenuOpen(false)}
-                        className="block text-gray-300 hover:text-white transition-colors py-2 px-3"
+                        onClick={(e) => handleAnchorClick(e, link.href)}
+                        className="block text-gray-300 hover:text-white transition-colors py-2 px-3 cursor-pointer"
                       >
                         {link.name}
                       </a>

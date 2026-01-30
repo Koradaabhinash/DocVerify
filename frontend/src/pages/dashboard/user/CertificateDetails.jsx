@@ -9,7 +9,12 @@ import {
   HiKey,
   HiDownload,
   HiClipboard,
-  HiRefresh
+  HiRefresh,
+  HiShare,
+  HiEye,
+  HiEyeOff,
+  HiCog,
+  HiShieldCheck
 } from 'react-icons/hi';
 import toast from 'react-hot-toast';
 import api from '../../../services/api';
@@ -19,10 +24,19 @@ const CertificateDetails = () => {
   const [showAccessKey, setShowAccessKey] = useState(false);
   const [certificate, setCertificate] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [showVisibilitySettings, setShowVisibilitySettings] = useState(false);
+  const [fieldVisibility, setFieldVisibility] = useState(null);
+  const [savingVisibility, setSavingVisibility] = useState(false);
 
   useEffect(() => {
     fetchCertificate();
   }, [id]);
+
+  useEffect(() => {
+    if (certificate?._id) {
+      fetchFieldVisibility();
+    }
+  }, [certificate?._id]);
 
   const fetchCertificate = async () => {
     setLoading(true);
@@ -33,6 +47,34 @@ const CertificateDetails = () => {
       toast.error('Failed to load certificate');
     }
     setLoading(false);
+  };
+
+  const fetchFieldVisibility = async () => {
+    const result = await api.getFieldVisibility(certificate._id);
+    if (result.success) {
+      setFieldVisibility(result.data);
+    }
+  };
+
+  const updateVisibility = async (newSettings) => {
+    setSavingVisibility(true);
+    const result = await api.updateFieldVisibility(certificate._id, newSettings);
+    if (result.success) {
+      setFieldVisibility({ ...fieldVisibility, fieldVisibility: result.data });
+      toast.success('Field visibility updated!');
+    } else {
+      toast.error('Failed to update visibility');
+    }
+    setSavingVisibility(false);
+  };
+
+  const toggleFieldVisibility = (field, category) => {
+    const currentFields = fieldVisibility?.fieldVisibility?.[category] || [];
+    const newFields = currentFields.includes(field)
+      ? currentFields.filter(f => f !== field)
+      : [...currentFields, field];
+    
+    updateVisibility({ [category]: newFields });
   };
 
   const copyToClipboard = (text, label) => {
@@ -175,6 +217,112 @@ const CertificateDetails = () => {
             <p className="text-gray-500 text-sm mt-3">
               This unique hash represents your document's fingerprint. Any modification to the document will result in a different hash.
             </p>
+          </motion.div>
+
+          {/* Field Visibility Control */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.15 }}
+            className="bg-dark-100/50 rounded-2xl border border-white/10 overflow-hidden"
+          >
+            <button
+              onClick={() => setShowVisibilitySettings(!showVisibilitySettings)}
+              className="w-full flex items-center justify-between p-6 text-left hover:bg-white/5 transition-all"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-purple-600/20 flex items-center justify-center">
+                  <HiShieldCheck className="w-5 h-5 text-purple-400" />
+                </div>
+                <div>
+                  <h3 className="text-white font-semibold">Access Control Settings</h3>
+                  <p className="text-gray-400 text-sm">Control what others can see when verifying</p>
+                </div>
+              </div>
+              <HiCog className={`w-5 h-5 text-gray-400 transition-transform ${showVisibilitySettings ? 'rotate-180' : ''}`} />
+            </button>
+
+            {showVisibilitySettings && fieldVisibility && (
+              <div className="px-6 pb-6 space-y-6 border-t border-white/10 pt-4">
+                {/* Public Fields */}
+                <div>
+                  <div className="flex items-center gap-2 mb-3">
+                    <HiEye className="w-4 h-4 text-green-400" />
+                    <h4 className="text-white text-sm font-medium">Public Fields (visible to everyone)</h4>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {fieldVisibility.availableFields?.map(field => (
+                      <button
+                        key={field}
+                        onClick={() => toggleFieldVisibility(field, 'publicFields')}
+                        disabled={savingVisibility}
+                        className={`px-3 py-1.5 rounded-lg text-sm transition-all ${
+                          fieldVisibility.fieldVisibility?.publicFields?.includes(field)
+                            ? 'bg-green-600/20 text-green-400 border border-green-500/30'
+                            : 'bg-white/5 text-gray-400 border border-white/10 hover:bg-white/10'
+                        }`}
+                      >
+                        {field}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Protected Fields */}
+                <div>
+                  <div className="flex items-center gap-2 mb-3">
+                    <HiKey className="w-4 h-4 text-yellow-400" />
+                    <h4 className="text-white text-sm font-medium">Protected Fields (require access key)</h4>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {fieldVisibility.availableFields?.map(field => (
+                      <button
+                        key={field}
+                        onClick={() => toggleFieldVisibility(field, 'protectedFields')}
+                        disabled={savingVisibility}
+                        className={`px-3 py-1.5 rounded-lg text-sm transition-all ${
+                          fieldVisibility.fieldVisibility?.protectedFields?.includes(field)
+                            ? 'bg-yellow-600/20 text-yellow-400 border border-yellow-500/30'
+                            : 'bg-white/5 text-gray-400 border border-white/10 hover:bg-white/10'
+                        }`}
+                      >
+                        {field}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Private Fields */}
+                <div>
+                  <div className="flex items-center gap-2 mb-3">
+                    <HiEyeOff className="w-4 h-4 text-red-400" />
+                    <h4 className="text-white text-sm font-medium">Private Fields (only you can see)</h4>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {fieldVisibility.availableFields?.map(field => (
+                      <button
+                        key={field}
+                        onClick={() => toggleFieldVisibility(field, 'privateFields')}
+                        disabled={savingVisibility}
+                        className={`px-3 py-1.5 rounded-lg text-sm transition-all ${
+                          fieldVisibility.fieldVisibility?.privateFields?.includes(field)
+                            ? 'bg-red-600/20 text-red-400 border border-red-500/30'
+                            : 'bg-white/5 text-gray-400 border border-white/10 hover:bg-white/10'
+                        }`}
+                      >
+                        {field}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-white/10">
+                  <p className="text-gray-500 text-xs">
+                    <strong>Tip:</strong> Click fields to move them between visibility levels. Changes are saved automatically.
+                  </p>
+                </div>
+              </div>
+            )}
           </motion.div>
         </div>
 
