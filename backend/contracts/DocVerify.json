@@ -656,6 +656,6 @@
       "type": "function"
     }
   ],
-  "network": "hardhat",
+  "network": "localhost",
   "chainId": "31337"
 }
