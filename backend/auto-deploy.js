@@ -23,6 +23,33 @@ async function checkNode() {
   });
 }
 
+async function checkContractExists(address) {
+  return new Promise((resolve) => {
+    const req = http.request(RPC_URL, { method: 'POST' }, (res) => {
+      let data = '';
+      res.on('data', chunk => data += chunk);
+      res.on('end', () => {
+        try {
+          const result = JSON.parse(data);
+          // If code is '0x' or empty, contract doesn't exist at this address
+          const code = result.result;
+          resolve(code && code !== '0x' && code.length > 2);
+        } catch {
+          resolve(false);
+        }
+      });
+    });
+    req.on('error', () => resolve(false));
+    req.write(JSON.stringify({ 
+      jsonrpc: '2.0', 
+      method: 'eth_getCode', 
+      params: [address, 'latest'], 
+      id: 1 
+    }));
+    req.end();
+  });
+}
+
 async function waitForNode() {
   console.log('⏳ Waiting for Hardhat node...');
   for (let i = 0; i < MAX_RETRIES; i++) {
@@ -56,31 +83,34 @@ async function deploy() {
 }
 
 async function main() {
-  // Check if contract already deployed
+  // Wait for node first
+  if (!await waitForNode()) {
+    console.error('❌ Hardhat node did not start in time');
+    process.exit(1);
+  }
+
+  // Check if contract already deployed AND exists on-chain
   const contractPath = path.join(__dirname, 'contracts/DocVerify.json');
   if (fs.existsSync(contractPath)) {
     const contract = JSON.parse(fs.readFileSync(contractPath, 'utf8'));
     if (contract.address) {
-      console.log('ℹ️  Contract already deployed at:', contract.address);
-      // Still wait for node to be ready
-      if (await waitForNode()) {
-        console.log('✅ Using existing deployment');
+      // Verify contract actually exists on the blockchain
+      const exists = await checkContractExists(contract.address);
+      if (exists) {
+        console.log('✅ Contract verified at:', contract.address);
         process.exit(0);
+      } else {
+        console.log('⚠️  Contract not found on-chain, redeploying...');
       }
     }
   }
 
-  // Wait for node and deploy
-  if (await waitForNode()) {
-    try {
-      await deploy();
-      console.log('✅ Deployment complete!');
-      process.exit(0);
-    } catch (error) {
-      process.exit(1);
-    }
-  } else {
-    console.error('❌ Hardhat node did not start in time');
+  // Deploy new contract
+  try {
+    await deploy();
+    console.log('✅ Deployment complete!');
+    process.exit(0);
+  } catch (error) {
     process.exit(1);
   }
 }

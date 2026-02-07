@@ -25,10 +25,24 @@ class BlockchainService {
   }
 
   /**
+   * Reload contract configuration from file
+   */
+  reloadContractConfig() {
+    if (fs.existsSync(contractPath)) {
+      contractConfig = JSON.parse(fs.readFileSync(contractPath, 'utf8'));
+      return true;
+    }
+    return false;
+  }
+
+  /**
    * Initialize blockchain connection
    */
   async initialize() {
     try {
+      // Reload contract config to get latest deployment
+      this.reloadContractConfig();
+
       // Check if contract is deployed
       if (!contractConfig || !contractConfig.address) {
         console.log('⚠️  Blockchain: Contract not deployed yet. Run deployment first.');
@@ -42,6 +56,14 @@ class BlockchainService {
       // Test connection
       await this.provider.getNetwork();
       console.log('✅ Blockchain: Connected to', rpcUrl);
+
+      // Verify contract exists on-chain
+      const code = await this.provider.getCode(contractConfig.address);
+      if (!code || code === '0x') {
+        console.log('⚠️  Blockchain: Contract not found on-chain. Need to redeploy.');
+        this.isConnected = false;
+        return false;
+      }
 
       // Create wallet from private key
       const privateKey = process.env.BLOCKCHAIN_PRIVATE_KEY;
