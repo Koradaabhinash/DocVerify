@@ -25,15 +25,26 @@ class CacheService {
         retryDelayOnFailover: 100,
         lazyConnect: true,
         enableOfflineQueue: false,
+        retryStrategy(times) {
+          // Stop retrying after 3 attempts to avoid log spam
+          if (times > 3) return null;
+          return Math.min(times * 200, 2000);
+        },
       });
+
+      this._redisErrorLogged = false;
 
       this.client.on('connect', () => {
         console.log('✅ Redis: Connected successfully');
         this.isConnected = true;
+        this._redisErrorLogged = false;
       });
 
       this.client.on('error', (err) => {
-        console.log('⚠️  Redis: Connection error, using in-memory cache fallback');
+        if (!this._redisErrorLogged) {
+          console.log('⚠️  Redis: Connection error, using in-memory cache fallback');
+          this._redisErrorLogged = true;
+        }
         this.isConnected = false;
       });
 
