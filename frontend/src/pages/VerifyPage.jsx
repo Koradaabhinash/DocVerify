@@ -4,6 +4,7 @@
  */
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useDropzone } from 'react-dropzone';
 import { Html5Qrcode } from 'html5-qrcode';
@@ -36,6 +37,7 @@ const VerifyPage = () => {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const accessKey = searchParams.get('key');
+  const { isAuthenticated, user } = useAuth();
 
   const [verificationMode, setVerificationMode] = useState('manual'); // 'manual', 'scan', 'upload'
   const [documentId, setDocumentId] = useState(id || '');
@@ -834,15 +836,22 @@ const VerifyPage = () => {
                           setRequestType('document_download');
                           setShowRequestModal(true);
                         }}
-                        className="flex items-center justify-center gap-3 p-4 bg-gradient-to-r from-primary-600/20 to-primary-500/10 
-                          border border-primary-500/30 rounded-xl text-primary-400 hover:bg-primary-600/30 transition-all group"
+                        className={`flex items-center justify-center gap-3 p-4 bg-gradient-to-r from-primary-600/20 to-primary-500/10 
+                          border border-primary-500/30 rounded-xl transition-all group ${
+                            isAuthenticated ? 'text-primary-400 hover:bg-primary-600/30' : 'text-primary-300/60'
+                          }`}
                       >
                         <div className="w-10 h-10 rounded-lg bg-primary-600/20 flex items-center justify-center group-hover:scale-110 transition-transform">
                           <HiDownload className="w-5 h-5" />
                         </div>
                         <div className="text-left">
-                          <p className="font-medium">Request Document Download</p>
-                          <p className="text-primary-400/70 text-xs">Ask owner for the original file</p>
+                          <p className="font-medium flex items-center gap-1.5">
+                            Request Document Download
+                            {!isAuthenticated && <HiKey className="w-3 h-3 text-yellow-400" />}
+                          </p>
+                          <p className="text-xs opacity-70">
+                            {isAuthenticated ? `As ${user?.name || user?.email}` : 'Account required'}
+                          </p>
                         </div>
                       </button>
                     </div>
@@ -932,6 +941,44 @@ const VerifyPage = () => {
               {(() => {
                 const typeInfo = getRequestTypeInfo();
                 const IconComponent = typeInfo.icon;
+
+                // Auth gate for document download requests
+                if (requestType === 'document_download' && !isAuthenticated) {
+                  return (
+                    <div className="text-center py-6">
+                      <div className="w-16 h-16 rounded-full bg-yellow-500/20 flex items-center justify-center mx-auto mb-4">
+                        <HiKey className="w-8 h-8 text-yellow-400" />
+                      </div>
+                      <h3 className="text-xl font-semibold text-white mb-2">Account Required</h3>
+                      <p className="text-gray-400 text-sm mb-6">
+                        Requesting a full document download requires a DocVerify account so the owner can verify your identity. Verification itself doesn't need an account.
+                      </p>
+                      <div className="flex gap-3">
+                        <Link
+                          to={`/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`}
+                          className="flex-1 py-2.5 px-4 bg-primary-600 hover:bg-primary-500 text-white font-medium rounded-lg transition-colors text-sm text-center"
+                          onClick={() => setShowRequestModal(false)}
+                        >
+                          Sign In
+                        </Link>
+                        <Link
+                          to="/register"
+                          className="flex-1 py-2.5 px-4 bg-white/5 hover:bg-white/10 text-gray-300 font-medium rounded-lg transition-colors text-sm text-center"
+                          onClick={() => setShowRequestModal(false)}
+                        >
+                          Create Account
+                        </Link>
+                      </div>
+                      <button
+                        onClick={() => setShowRequestModal(false)}
+                        className="mt-3 text-xs text-gray-500 hover:text-gray-400 transition-colors"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  );
+                }
+
                 return requestSuccess ? (
                   <div className="text-center py-8">
                     <div className="w-16 h-16 rounded-full bg-green-500/20 flex items-center justify-center mx-auto mb-4">
