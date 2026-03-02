@@ -31,6 +31,11 @@ import ProtectedRoute from './components/ProtectedRoute';
 // Dashboard Pages
 const UserDashboard = lazy(() => import('./pages/dashboard/UserDashboard'));
 const AdminDashboard = lazy(() => import('./pages/dashboard/AdminDashboard'));
+const VerifierDashboard = lazy(() => import('./pages/dashboard/VerifierDashboard'));
+
+// Verifier Dashboard Sub-pages
+const ScanVerify = lazy(() => import('./pages/dashboard/verifier/ScanVerify'));
+const VerificationHistory = lazy(() => import('./pages/dashboard/verifier/VerificationHistory'));
 
 // User Dashboard Sub-pages
 const UploadCertificate = lazy(() => import('./pages/dashboard/user/UploadCertificate'));
@@ -142,6 +147,18 @@ function AppContent() {
               <Route path="manage" element={<ManageCertificates />} />
               <Route path="users" element={<Users />} />
               <Route path="settings" element={<Settings userRole="admin" />} />
+            </Route>
+
+            {/* Protected Verifier Dashboard Routes */}
+            <Route path="/verifier" element={
+              <ProtectedRoute allowedRoles={['verifier', 'admin', 'institution']}>
+                <VerifierDashboard />
+              </ProtectedRoute>
+            }>
+              <Route index element={<ScanVerify />} />
+              <Route path="scan/:id" element={<ScanVerify />} />
+              <Route path="history" element={<VerificationHistory />} />
+              <Route path="settings" element={<Settings userRole="verifier" />} />
             </Route>
           </Routes>
         </Suspense>
