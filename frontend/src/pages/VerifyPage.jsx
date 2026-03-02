@@ -333,7 +333,7 @@ const VerifyPage = () => {
   });
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-dark-300 via-dark-200 to-dark-300">
+    <div className="min-h-screen">
       {/* Header */}
       <header className="border-b border-white/10 bg-dark-200/50 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
