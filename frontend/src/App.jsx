@@ -54,13 +54,10 @@ const Users = lazy(() => import('./pages/dashboard/admin/Users'));
 const Settings = lazy(() => import('./pages/dashboard/Settings'));
 
 function AppContent() {
-  // Show galaxy background on all pages
-  const showGalaxyBackground = true;
-  
   return (
     <>
-      {/* Global Background - Full viewport galaxy */}
-      {showGalaxyBackground && <GlobalBackground />}
+      {/* Global Background - Full viewport galaxy on all pages */}
+      <GlobalBackground />
       
       {/* Global Custom Cursor - Target style with spinning corners */}
       <TargetCursor 

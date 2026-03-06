@@ -36,6 +36,7 @@ import Logo from '../components/Logo';
 const VerifyPage = () => {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
+  const isLoggedIn = api.isAuthenticated();
   const accessKey = searchParams.get('key');
   const { isAuthenticated, user } = useAuth();
 
@@ -88,10 +89,13 @@ const VerifyPage = () => {
     }
   }, [verificationMode]);
 
-  const handleVerify = async (e) => {
+  const handleVerify = async (e, directId, directKey) => {
     if (e) e.preventDefault();
     
-    if (!documentId.trim()) {
+    const idToVerify = directId || documentId.trim();
+    const keyToVerify = directKey !== undefined ? directKey : accessKeyInput.trim();
+    
+    if (!idToVerify) {
       setError('Please enter a document ID');
       return;
     }
@@ -101,7 +105,7 @@ const VerifyPage = () => {
     setResult(null);
 
     try {
-      const response = await api.verify(documentId.trim(), accessKeyInput.trim() || undefined);
+      const response = await api.verify(idToVerify, keyToVerify || undefined);
       
       if (response.success) {
         setResult({
@@ -212,8 +216,7 @@ const VerifyPage = () => {
         {
           fps: 10,
           qrbox: { width: 250, height: 250 },
-          aspectRatio: 1.0,
-          supportedScanTypes: ["qr_code"]
+          aspectRatio: 1.0
         },
         onScanSuccess,
         onScanFailure
@@ -269,19 +272,30 @@ const VerifyPage = () => {
           setAccessKeyInput(qrData.accessKey);
         }
         setVerificationMode('manual');
-        // Auto-verify
-        setTimeout(() => handleVerify(), 500);
+        // Verify directly with parsed values
+        handleVerify(null, qrData.certificateId, qrData.accessKey || '');
       } else {
-        setDocumentId(decodedText);
+        // JSON but no certificateId, try as URL or plain text
+        const certId = extractCertIdFromText(decodedText);
+        setDocumentId(certId);
         setVerificationMode('manual');
-        setTimeout(() => handleVerify(), 500);
+        handleVerify(null, certId, '');
       }
     } catch {
-      // Not JSON, treat as plain certificate ID
-      setDocumentId(decodedText);
+      // Not JSON, could be URL or plain certificate ID
+      const certId = extractCertIdFromText(decodedText);
+      setDocumentId(certId);
       setVerificationMode('manual');
-      setTimeout(() => handleVerify(), 500);
+      handleVerify(null, certId, '');
     }
+  };
+
+  // Helper to extract certificate ID from URL or plain text
+  const extractCertIdFromText = (text) => {
+    // Check if it's a URL containing /verify/
+    const urlMatch = text.match(/\/verify\/([A-Za-z0-9\-]+)/);
+    if (urlMatch) return urlMatch[1];
+    return text.trim();
   };
 
   // QR Image Upload Handler
@@ -294,33 +308,34 @@ const VerifyPage = () => {
 
     try {
       const html5QrCode = new Html5Qrcode("qr-reader-hidden");
-      const result = await html5QrCode.scanFile(file, false);
+      const decodedText = await html5QrCode.scanFile(file, false);
       await html5QrCode.clear();
 
       // Parse QR data
       try {
-        const qrData = JSON.parse(result);
+        const qrData = JSON.parse(decodedText);
         if (qrData.certificateId) {
           setDocumentId(qrData.certificateId);
           if (qrData.accessKey) {
             setAccessKeyInput(qrData.accessKey);
           }
           setVerificationMode('manual');
-          // Auto-verify
-          setTimeout(() => handleVerify(), 500);
+          handleVerify(null, qrData.certificateId, qrData.accessKey || '');
         } else {
-          setDocumentId(result);
+          const certId = extractCertIdFromText(decodedText);
+          setDocumentId(certId);
           setVerificationMode('manual');
-          setTimeout(() => handleVerify(), 500);
+          handleVerify(null, certId, '');
         }
       } catch {
-        setDocumentId(result);
+        const certId = extractCertIdFromText(decodedText);
+        setDocumentId(certId);
         setVerificationMode('manual');
-        setTimeout(() => handleVerify(), 500);
+        handleVerify(null, certId, '');
       }
     } catch (error) {
       console.error('QR scan error:', error);
-      setError('Could not read QR code from image. Please try again.');
+      setError('Could not read QR code from image. Please make sure the image contains a clear QR code and try again.');
       setLoading(false);
     }
   }, []);
@@ -333,7 +348,7 @@ const VerifyPage = () => {
   });
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen relative">
       {/* Header */}
       <header className="border-b border-white/10 bg-dark-200/50 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
@@ -762,13 +777,23 @@ const VerifyPage = () => {
                         <HiKey className="w-4 h-4" />
                         Some fields are protected. Enter the access key for full details.
                       </p>
-                      <button
-                        onClick={() => setShowRequestModal(true)}
-                        className="flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-500 text-white text-sm font-medium rounded-lg transition-colors whitespace-nowrap"
-                      >
-                        <HiMail className="w-4 h-4" />
-                        Request Full Access
-                      </button>
+                      {isLoggedIn ? (
+                        <button
+                          onClick={() => setShowRequestModal(true)}
+                          className="flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-500 text-white text-sm font-medium rounded-lg transition-colors whitespace-nowrap"
+                        >
+                          <HiMail className="w-4 h-4" />
+                          Request Full Access
+                        </button>
+                      ) : (
+                        <Link
+                          to="/register"
+                          className="flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-500 text-white text-sm font-medium rounded-lg transition-colors whitespace-nowrap"
+                        >
+                          <HiUser className="w-4 h-4" />
+                          Register to Request Access
+                        </Link>
+                      )}
                     </div>
                   </div>
                 )}
@@ -813,48 +838,65 @@ const VerifyPage = () => {
                       <HiMail className="w-4 h-4 text-primary-400" />
                       Request from Document Owner
                     </h4>
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      <button
-                        onClick={() => {
-                          setRequestType('protected_fields');
-                          setShowRequestModal(true);
-                        }}
-                        className="flex items-center justify-center gap-3 p-4 bg-gradient-to-r from-yellow-600/20 to-yellow-500/10 
-                          border border-yellow-500/30 rounded-xl text-yellow-400 hover:bg-yellow-600/30 transition-all group"
-                      >
-                        <div className="w-10 h-10 rounded-lg bg-yellow-600/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-                          <HiKey className="w-5 h-5" />
-                        </div>
-                        <div className="text-left">
-                          <p className="font-medium">Request Protected Fields</p>
-                          <p className="text-yellow-400/70 text-xs">Get access to restricted information</p>
-                        </div>
-                      </button>
+                    {isLoggedIn ? (
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <button
+                          onClick={() => {
+                            setRequestType('protected_fields');
+                            setShowRequestModal(true);
+                          }}
+                          className="flex items-center justify-center gap-3 p-4 bg-gradient-to-r from-yellow-600/20 to-yellow-500/10 
+                            border border-yellow-500/30 rounded-xl text-yellow-400 hover:bg-yellow-600/30 transition-all group"
+                        >
+                          <div className="w-10 h-10 rounded-lg bg-yellow-600/20 flex items-center justify-center group-hover:scale-110 transition-transform">
+                            <HiKey className="w-5 h-5" />
+                          </div>
+                          <div className="text-left">
+                            <p className="font-medium">Request Protected Fields</p>
+                            <p className="text-yellow-400/70 text-xs">Get access to restricted information</p>
+                          </div>
+                        </button>
 
-                      <button
-                        onClick={() => {
-                          setRequestType('document_download');
-                          setShowRequestModal(true);
-                        }}
-                        className={`flex items-center justify-center gap-3 p-4 bg-gradient-to-r from-primary-600/20 to-primary-500/10 
-                          border border-primary-500/30 rounded-xl transition-all group ${
-                            isAuthenticated ? 'text-primary-400 hover:bg-primary-600/30' : 'text-primary-300/60'
-                          }`}
-                      >
-                        <div className="w-10 h-10 rounded-lg bg-primary-600/20 flex items-center justify-center group-hover:scale-110 transition-transform">
-                          <HiDownload className="w-5 h-5" />
+                        <button
+                          onClick={() => {
+                            setRequestType('document_download');
+                            setShowRequestModal(true);
+                          }}
+                          className="flex items-center justify-center gap-3 p-4 bg-gradient-to-r from-primary-600/20 to-primary-500/10 
+                            border border-primary-500/30 rounded-xl text-primary-400 hover:bg-primary-600/30 transition-all group"
+                        >
+                          <div className="w-10 h-10 rounded-lg bg-primary-600/20 flex items-center justify-center group-hover:scale-110 transition-transform">
+                            <HiDownload className="w-5 h-5" />
+                          </div>
+                          <div className="text-left">
+                            <p className="font-medium">Request Document Download</p>
+                            <p className="text-primary-400/70 text-xs">Ask owner for the original file</p>
+                          </div>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="p-6 bg-dark-200/50 rounded-xl border border-white/10 text-center">
+                        <HiUser className="w-10 h-10 text-gray-400 mx-auto mb-3" />
+                        <p className="text-white font-medium mb-2">Registration Required</p>
+                        <p className="text-gray-400 text-sm mb-4">
+                          You need to be registered and logged in to request access to this document.
+                        </p>
+                        <div className="flex gap-3 justify-center">
+                          <Link
+                            to="/login"
+                            className="px-6 py-2.5 bg-white/5 hover:bg-white/10 text-gray-300 font-medium rounded-lg transition-colors"
+                          >
+                            Sign In
+                          </Link>
+                          <Link
+                            to="/register"
+                            className="px-6 py-2.5 bg-primary-600 hover:bg-primary-500 text-white font-medium rounded-lg transition-colors"
+                          >
+                            Register Now
+                          </Link>
                         </div>
-                        <div className="text-left">
-                          <p className="font-medium flex items-center gap-1.5">
-                            Request Document Download
-                            {!isAuthenticated && <HiKey className="w-3 h-3 text-yellow-400" />}
-                          </p>
-                          <p className="text-xs opacity-70">
-                            {isAuthenticated ? `As ${user?.name || user?.email}` : 'Account required'}
-                          </p>
-                        </div>
-                      </button>
-                    </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -919,7 +961,7 @@ const VerifyPage = () => {
       </footer>
 
       {/* Hidden QR reader for image processing */}
-      <div id="qr-reader-hidden" className="hidden" style={{ width: '100px', height: '100px' }}></div>
+      <div id="qr-reader-hidden" style={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', opacity: 0 }}></div>
 
       {/* Request Full Access Modal */}
       <AnimatePresence>

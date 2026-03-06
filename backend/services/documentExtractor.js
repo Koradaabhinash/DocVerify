@@ -11,63 +11,70 @@ const Tesseract = require('tesseract.js');
 const crypto = require('crypto');
 
 // Primary fields - Quick access, suitable for blockchain/fast storage
+// NOTE: No 'g' flag — patterns are used with .exec() one at a time per call
 const PRIMARY_FIELD_PATTERNS = {
   // Identity & Personal Info
   name: [
-    /(?:name|full\s*name|holder|recipient|issued\s*to|awarded\s*to|certify\s*that)[:\s]*\n*([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3})/gi,
-    /(?:certify\s*that|is\s*to\s*certify\s*that)[:\s]*\n*([A-Z][A-Z\s]+[A-Z])\b/gi,
-    /(?:Mr\.|Mrs\.|Ms\.|Dr\.)\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})/gi,
-    /\b([A-Z][A-Z]+\s+[A-Z][A-Z]+)\b(?=\s*\n*\s*(?:has|have|completed|successfully|is\s*awarded))/gi,
+    /(?:name|full\s*name|holder|recipient|issued\s*to|awarded\s*to|certify\s*that)[:\s]*\n*([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3})/i,
+    /(?:certify\s*that|is\s*to\s*certify\s*that)[:\s]*\n*([A-Z][A-Za-z\s]+[A-Za-z])\b/i,
+    /(?:Mr\.|Mrs\.|Ms\.|Dr\.)\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})/i,
+    /\b([A-Z][A-Z]+(?:\s+[A-Z][A-Z]+){1,3})\b(?=\s*\n*\s*(?:has|have|completed|successfully|is\s*awarded))/i,
+    /(?:name|full\s*name|holder|recipient|issued\s*to|awarded\s*to)[:\s]*\n*([A-Z][A-Z\s\.]+[A-Z])/i,
+    /(?:name|full\s*name|holder|recipient|issued\s*to)[:\s]*\n*([A-Za-z][A-Za-z\s\.]+[A-Za-z])/i,
   ],
   dateOfBirth: [
-    /(?:date\s*of\s*birth|dob|birth\s*date|born)[:\s]*(\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4})/gi,
-    /(?:date\s*of\s*birth|dob)[:\s]*(\d{1,2}\s+\w+\s+\d{4})/gi,
+    /(?:date\s*of\s*birth|dob|birth\s*date|born)[:\s]*(\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4})/i,
+    /(?:date\s*of\s*birth|dob)[:\s]*(\d{1,2}\s+\w+\s+\d{4})/i,
   ],
   
   // Document Identifiers
   documentNumber: [
-    /(?:certificate\s*(?:no|number|id)|document\s*(?:no|number|id)|reg(?:istration)?\s*(?:no|number)|serial\s*(?:no|number)|id\s*(?:no|number))[:\s#]*([A-Z0-9\-\/]+)/gi,
-    /(?:no|number|#)[:\s]*([A-Z]{2,}\d+[A-Z0-9\-]*)/gi,
+    /(?:certificate\s*(?:no|number|id)|document\s*(?:no|number|id)|reg(?:istration)?\s*(?:no|number)|serial\s*(?:no|number)|id\s*(?:no|number)|ref(?:erence)?\s*(?:no|number))[:\s#]*([A-Z0-9][A-Z0-9\-\/]+)/i,
+    /(?:no|number|#)[:\s]*([A-Z]{2,}\d+[A-Z0-9\-]*)/i,
   ],
   
   // Dates
   issueDate: [
-    /(?:issue\s*date|date\s*of\s*issue|dated|issued\s*on)[:\s]*(\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4})/gi,
-    /(?:issue\s*date|dated)[:\s]*(\d{1,2}\s+\w+\s+\d{4})/gi,
-    /(?:issue\s*date|dated)[:\s]*(\w+\s+\d{1,2},?\s+\d{4})/gi,
+    /(?:issue\s*date|date\s*of\s*issue|dated|issued\s*on)[:\s]*(\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4})/i,
+    /(?:issue\s*date|dated|issued\s*on)[:\s]*(\d{1,2}\s+\w+\s+\d{4})/i,
+    /(?:issue\s*date|dated|issued\s*on)[:\s]*(\w+\s+\d{1,2},?\s+\d{4})/i,
+    /(?:date)[:\s]*(\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4})/i,
+    /(?:date)[:\s]*(\d{1,2}\s+\w+\s+\d{4})/i,
   ],
   expiryDate: [
-    /(?:expiry\s*date|valid\s*(?:until|till|through)|expires?\s*on?)[:\s]*(\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4})/gi,
-    /(?:valid\s*(?:until|till))[:\s]*(\d{1,2}\s+\w+\s+\d{4})/gi,
+    /(?:expiry\s*date|valid\s*(?:until|till|through)|expires?\s*on?|valid\s*up\s*to)[:\s]*(\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4})/i,
+    /(?:valid\s*(?:until|till)|expiry)[:\s]*(\d{1,2}\s+\w+\s+\d{4})/i,
+    /(?:valid\s*(?:until|till)|expiry)[:\s]*(\w+\s+\d{1,2},?\s+\d{4})/i,
   ],
   
   // Issuing Authority
   issuingAuthority: [
-    /(?:issued\s*by|issuing\s*authority|authority|organization|institution|university|college)[:\s]*([A-Z][A-Za-z\s&,\.]+(?:University|College|Institute|Board|Council|Authority|Organization|Government|Ministry|Department|International|Academy))/gi,
-    /(?:issued\s*by)[:\s]*([A-Z][A-Za-z\s&,\.]+)/gi,
+    /(?:issued\s*by|issuing\s*authority|authority|organization|institution|university|college)[:\s]*([A-Z][A-Za-z\s&,\.]+(?:University|College|Institute|Board|Council|Authority|Organization|Government|Ministry|Department|International|Academy|School|Foundation|Commission))/i,
+    /(?:issued\s*by|issuing\s*authority)[:\s]*([A-Z][A-Za-z\s&,\.]{3,})/i,
   ],
   
   // Qualification/Purpose
   qualification: [
-    /(?:degree|diploma|certificate|qualification|course|program(?:me)?)[:\s]*(?:in|of)?\s*([A-Z][A-Za-z\s\-&]+)/gi,
+    /(?:degree|diploma|certificate|qualification|course|program(?:me)?|field\s*of\s*study)[:\s]*(?:in|of)?\s*([A-Z][A-Za-z\s\-&]+)/i,
+    /(?:bachelor|master|doctor|phd|b\.?\s*tech|m\.?\s*tech|b\.?\s*sc|m\.?\s*sc)\s*(?:of|in)?\s*([A-Za-z\s\-&]+)/i,
   ],
   
   // Grade/Result
   grade: [
-    /(?:grade|result|score|percentage|cgpa|gpa|marks)[:\s]*([A-F][+-]?|\d+(?:\.\d+)?(?:\s*%)?(?:\s*\/\s*\d+)?)/gi,
-    /(?:first\s*class|second\s*class|distinction|pass|merit)/gi,
+    /(?:grade|result|score|percentage|cgpa|gpa|marks)[:\s]*([A-F][+-]?|\d+(?:\.\d+)?(?:\s*%)?(?:\s*\/\s*\d+)?)/i,
+    /(?:first\s*class|second\s*class|distinction|pass|merit|cum\s*laude|magna\s*cum\s*laude|summa\s*cum\s*laude)/i,
   ],
 };
 
-// Document type detection patterns
+// Document type detection patterns (no 'g' flag needed for .test())
 const DOCUMENT_TYPE_PATTERNS = {
-  degree: /(?:bachelor|master|doctor|phd|b\.?tech|m\.?tech|b\.?sc|m\.?sc|b\.?a|m\.?a|b\.?com|m\.?com|degree)/i,
+  degree: /(?:bachelor|master|doctor|phd|b\.?\s*tech|m\.?\s*tech|b\.?\s*sc|m\.?\s*sc|b\.?\s*a\b|m\.?\s*a\b|b\.?\s*com|m\.?\s*com|degree)/i,
   diploma: /(?:diploma|certificate\s+course|vocational)/i,
   certificate: /(?:certificate|certification|certified|completion)/i,
   license: /(?:license|licence|permit|registration)/i,
   identification: /(?:identity|identification|id\s*card|passport|driving)/i,
-  academic: /(?:transcript|marksheet|grade\s*sheet|result)/i,
-  professional: /(?:professional|experience|employment|work)/i,
+  academic: /(?:transcript|marksheet|mark\s*sheet|grade\s*sheet|result\s*card)/i,
+  professional: /(?:professional|experience|employment|work\s*certificate)/i,
   legal: /(?:legal|court|notary|affidavit|deed)/i,
 };
 
@@ -95,9 +102,18 @@ async function extractTextFromPDF(filePath) {
  */
 async function extractTextFromImage(filePath) {
   try {
-    const result = await Tesseract.recognize(filePath, 'eng', {
-      logger: () => {}, // Silent logger
-    });
+    // Use local traineddata if available for faster/offline OCR
+    const localTrainedDataPath = path.join(__dirname, '..');
+    const hasLocalData = fs.existsSync(path.join(localTrainedDataPath, 'eng.traineddata'));
+    
+    const ocrOptions = {
+      logger: () => {},
+    };
+    if (hasLocalData) {
+      ocrOptions.langPath = localTrainedDataPath;
+    }
+    
+    const result = await Tesseract.recognize(filePath, 'eng', ocrOptions);
     return {
       text: result.data.text,
       confidence: result.data.confidence,
@@ -131,19 +147,26 @@ function extractPrimaryFields(text) {
   
   for (const [field, patterns] of Object.entries(PRIMARY_FIELD_PATTERNS)) {
     for (const pattern of patterns) {
-      // Reset lastIndex for global patterns
-      pattern.lastIndex = 0;
       const match = pattern.exec(text);
       if (match && match[1]) {
-        // Clean up extracted value - remove line breaks and extra text
         let value = match[1].trim();
-        // For name field, only keep the first line (actual name)
-        if (field === 'name' && value.includes('\n')) {
-          value = value.split('\n')[0].trim();
+        // For name field, only keep the first line (actual name) and clean up
+        if (field === 'name') {
+          if (value.includes('\n')) {
+            value = value.split('\n')[0].trim();
+          }
+          // Remove trailing common words that got caught
+          value = value.replace(/\s+(has|have|is|was|the|a)$/i, '').trim();
+          // Skip if too short or too long to be a real name
+          if (value.length < 2 || value.length > 80) continue;
         }
         // For qualification field, limit to reasonable length
         if (field === 'qualification' && value.length > 100) {
           value = value.substring(0, 100).trim();
+        }
+        // For issuing authority, clean up trailing whitespace/punctuation
+        if (field === 'issuingAuthority') {
+          value = value.replace(/[,\.\s]+$/, '').trim();
         }
         extracted[field] = value;
         break;

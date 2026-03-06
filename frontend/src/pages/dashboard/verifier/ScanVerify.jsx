@@ -93,6 +93,13 @@ const ScanVerify = () => {
     setIsVerifying(false);
   };
 
+  // Helper to extract certificate ID from URL or plain text
+  const extractCertIdFromText = (text) => {
+    const urlMatch = text.match(/\/verify(?:\/|er\/)([A-Za-z0-9\-]+)/);
+    if (urlMatch) return urlMatch[1];
+    return text.trim();
+  };
+
   // QR Image Upload Handler
   const onDrop = useCallback(async (acceptedFiles) => {
     if (acceptedFiles.length === 0) return;
@@ -102,22 +109,22 @@ const ScanVerify = () => {
     
     try {
       const html5QrCode = new Html5Qrcode("qr-reader-hidden");
-      const result = await html5QrCode.scanFile(file, true);
+      const decodedText = await html5QrCode.scanFile(file, true);
       await html5QrCode.clear();
       
       // Parse QR data
       try {
-        const qrData = JSON.parse(result);
+        const qrData = JSON.parse(decodedText);
         if (qrData.certificateId) {
           await verifyCertificate(qrData.certificateId, qrData.accessKey || '');
         } else {
-          await verifyCertificate(result, '');
+          await verifyCertificate(extractCertIdFromText(decodedText), '');
         }
       } catch {
-        await verifyCertificate(result, '');
+        await verifyCertificate(extractCertIdFromText(decodedText), '');
       }
     } catch (error) {
-      toast.error('Could not read QR code from image');
+      toast.error('Could not read QR code from image. Make sure image has a clear QR code.');
       setIsVerifying(false);
     }
   }, []);
@@ -161,10 +168,10 @@ const ScanVerify = () => {
       if (qrData.certificateId) {
         await verifyCertificate(qrData.certificateId, qrData.accessKey || '');
       } else {
-        await verifyCertificate(decodedText, '');
+        await verifyCertificate(extractCertIdFromText(decodedText), '');
       }
     } catch {
-      await verifyCertificate(decodedText, '');
+      await verifyCertificate(extractCertIdFromText(decodedText), '');
     }
   };
 
